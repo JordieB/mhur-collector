@@ -176,3 +176,12 @@ def test_private_session_log(tmp_path, monkeypatch, capsys):
             watchlog.debug("ignored")
         assert path.read_bytes() == other.read_bytes() == path_data
         assert "WARNING" in capsys.readouterr().out
+
+
+def test_debug_categories():
+    import sqlite3
+    import subprocess
+    import watchlog
+
+    assert watchlog.category(sqlite3.Error("private")) == "sqlite3.Error"
+    assert watchlog.category(subprocess.CalledProcessError(1, "private")) == "SubprocessError"

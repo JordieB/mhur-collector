@@ -3,6 +3,8 @@
 from datetime import datetime
 from contextlib import contextmanager
 import os
+import subprocess
+import sqlite3
 
 
 def show(message, level="INFO"):
@@ -83,6 +85,10 @@ def debug(event):
 
 
 def category(exc):
+    if isinstance(exc, sqlite3.Error):
+        return "sqlite3.Error"
+    if isinstance(exc, subprocess.SubprocessError):
+        return "SubprocessError"
     for kind in (OSError, ValueError, KeyError, RuntimeError):
         if isinstance(exc, kind):
             return kind.__name__

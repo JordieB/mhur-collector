@@ -166,6 +166,7 @@ def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
     path = tmp_path / "mhur-history" / "watch-debug.log"
     console = capsys.readouterr()
     assert "ERROR" in console.out and "doctor" in console.out
+    assert "README" in console.out
     assert not console.err and "Npcap" not in console.out
     assert "Npcap" in path.read_text() and "privatealias" not in path.read_text()
     assert launch.run(["doctor"]) == 3

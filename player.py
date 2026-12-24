@@ -105,7 +105,10 @@ def operate(args, lock, doctor):
                 queue.check_space()
             if args.command == "watch":
                 if not doctor():
-                    watchlog.show("Setup needs attention. Run doctor and check the guide.", "ERROR")
+                    watchlog.show(
+                        "Setup needs attention. See README setup steps and run the doctor check.",
+                        "ERROR",
+                    )
                     return 3
                 watchlog.debug("Startup checks passed")
                 watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None)
