@@ -1,0 +1,74 @@
+"""UDP projection from a trusted local MHUR ownership log. No game decoding."""
+
+import bisect, datetime as dt, hashlib, ipaddress, json, struct
+import retention as r
+from retention import check
+
+
+def sha(path):
+    with path.open("rb") as src:
+        return hashlib.file_digest(src, "sha256").hexdigest()
+
+
+class Scope:
+    def __init__(self):
+        self.times = []
+        self.ports = []
+        self.gaps = []
+        self.identity = None
+
+    def add(self, row):
+        stamp = dt.datetime.fromisoformat(row["utc"])
+        check(stamp.utcoffset() == dt.timedelta(0), "UTC required")
+        ns = int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
+        ident = (row["pid"], int(row["started"]), row["local"])
+        check(ident[0] > 0 and ident[1] > 0 and self.identity in (None, ident), "identity changed")
+        self.identity = ident
+        self.local = ipaddress.IPv4Address(ident[2]).packed
+        ports = dict(row["udp"])
+        # Windows FILETIME counts 100 ns ticks since 1601. Subtract the Unix epoch offset.
+        check(
+            len(ports) == len(row["udp"])
+            and all(
+                0 < p <= 65535 and c >= ident[1] and (c - 116_444_736_000_000_000) * 100 <= ns
+                for p, c in ports.items()
+            ),
+            "invalid or shared port",
+        )
+        prev = {}
+        if self.times:
+            check(ns > self.times[-1], "nonmonotonic ownership")
+            if ns - self.times[-1] > 8_000_000_000:
+                self.gaps.append([self.times[-1], ns])
+            else:
+                prev = self.ports[-1]
+        self.times.append(ns)
+        self.ports.append(
+            {p: (c, prev[p][1] if p in prev and prev[p][0] == c else ns) for p, c in ports.items()}
+        )
+
+    @classmethod
+    def read(cls, path):
+        obj = cls()
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            obj.add(json.loads(line))
+        check(len(obj.times) >= 2, "need adjacent game ownership samples")
+        return obj
+
+    def flow(self, ns, f):
+        j = bisect.bisect_left(self.times, ns)
+        if not 0 < j < len(self.times) or len(f) < 42 or f[12:15] != b"\x08\x00\x45" or f[23] != 17:
+            return
+        src, dst = f[26:30], f[30:34]
+        if (src == self.local) == (dst == self.local) or int.from_bytes(f[20:22], "big") & 0x3FFF:
+            return
+        a, b, size = struct.unpack_from(">HHH", f, 34)
+        port, peer, other = (b, src, a) if dst == self.local else (a, dst, b)
+        token = self.ports[j].get(port)
+        if not token or token != self.ports[j - 1].get(port):
+            return
+        check(
+            size >= 8 and 20 + size == int.from_bytes(f[16:18], "big") and len(f) >= 34 + size,
+            "bad UDP lengths",
+        )
+        return (port, *token, bytes(peer), other), dst == self.local, 34 + size
