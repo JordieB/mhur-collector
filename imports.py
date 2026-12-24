@@ -25,11 +25,13 @@ def replay(source, side, profile, queue):
 
     report = results_v3.run(source, side, observe=observe)
     require(report["owned"] is not None, "inconsistent projection")
+    stream.reset()
     origin = "journal" if source.is_dir() else "raw"
     for match in batch:
         queue.submit(profile, match, origin)
     return dict(
         observations=len(batch),
+        abstentions=stream.reasons,
         gap=report["gap"],
         truncated=report["truncated"],
         ownership_gaps=len(report["ownership_gaps"]),

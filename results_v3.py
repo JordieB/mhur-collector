@@ -8,18 +8,33 @@ import collector as old
 from personal_v2 import total, RATING_AUX
 
 
-def messages(packets, pending):
+def messages(packets, pending, note=None):
     for frame, t, payload in packets:
         word = int.from_bytes(payload, "little")
         try:
             records = old.decode(word)
         except ValueError:
+            if note:
+                note("malformed")
             pending.clear()
             continue
         for rec in records:
             if rec.tag != 409 or rec.flags != 4 or not rec.sequenced:
                 continue
             prev = pending.pop(rec.channel, None)
+            if note and prev:
+                _, _, seq, width, _ = prev[0][-1]
+                start = rec.start + rec.header_bits
+                if seq == rec.sequence:
+                    if width == rec.body_bits and u(prev[1], prev[2] - width, width) == u(
+                        word, start, width
+                    ):
+                        pending[rec.channel] = prev
+                    else:
+                        note("conflicting_fragment")
+                    continue
+                if rec.part == 1:
+                    note("unfinished")
             if rec.part == 1:
                 parts, x, n = [], 0, 0
             elif (
@@ -30,6 +45,8 @@ def messages(packets, pending):
             ):
                 parts, x, n = prev
             else:
+                if note:
+                    note("missing_fragment")
                 continue
             start = rec.start + rec.header_bits
             parts.append((frame, t, rec.sequence, rec.body_bits, start))

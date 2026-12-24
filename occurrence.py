@@ -6,7 +6,7 @@ import board
 import results_v3 as parser
 
 
-def completion(parts, x, n):
+def completion(parts, x, n, note=None):
     valid = []
     for args in parser.pairs(parts, x, n):
         try:
@@ -16,7 +16,11 @@ def completion(parts, x, n):
         link, cards, supported = board.evaluate(*args)
         if fields["place"] is not None or link:
             valid.append(dict(values=fields, link=link, cards=cards, supported=supported))
-    return valid[0] if len(valid) == 1 else None
+    if len(valid) == 1:
+        return valid[0]
+    if note:
+        note("ambiguous_completion" if valid else "insufficient_evidence")
+    return None
 
 
 def socket_identity(flow):
@@ -27,8 +31,14 @@ def socket_identity(flow):
 class Stream:
     def __init__(self):
         self.pending = {}
+        self.reasons = {}
+
+    def note(self, reason):
+        self.reasons[reason] = self.reasons.get(reason, 0) + 1
 
     def reset(self):
+        if any(self.pending.values()):
+            self.note("unfinished")
         self.pending.clear()
 
     def push(self, flow, ns, payload):
@@ -37,10 +47,11 @@ class Stream:
         channels = self.pending.setdefault(flow, {})
         packet = (ns, ns / 1e9, payload)
         matches = []
-        for channel, parts, x, n in parser.messages([packet], channels):
+        for channel, parts, x, n in parser.messages([packet], channels, self.note):
             if not 0 <= ns - parts[0][0] <= 8_000_000_000:
+                self.note("fragment_timeout")
                 continue
-            match = completion(parts, x, n)
+            match = completion(parts, x, n, self.note)
             if match:
                 sequence = parts[0][2]
                 stream = sha256(
@@ -48,5 +59,6 @@ class Stream:
                 ).hexdigest()
                 matches.append(dict(match, stream=stream, at=ns))
         if len(channels) > 32:
+            self.note("channel_limit")
             channels.clear()
         return matches

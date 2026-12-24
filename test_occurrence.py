@@ -64,3 +64,23 @@ def test_overlap_key():
         return stream.push(flow, 11, b)[0]["stream"]
 
     assert key(1) == key(2)
+
+
+def test_reasons_and_partial_retransmit():
+    from occurrence import Stream
+
+    stream = Stream()
+    a, b = packets()
+    stream.push(1, 10, b)
+    stream.push(1, 12, a)
+    assert not stream.push(1, 13, b"short")
+    stream.push(1, 14, a)
+    assert not stream.push(1, 15, b[:40])
+    assert stream.reasons["missing_fragment"] == 1
+    assert stream.reasons["malformed"] == 2
+    stream.push(1, 20, a)
+    assert not stream.push(1, 21, a)
+    assert len(stream.push(1, 22, b)) == 1
+    stream.push(1, 100, a)
+    assert not stream.push(1, 10_000_000_000, b)
+    assert stream.reasons["fragment_timeout"] == 1
