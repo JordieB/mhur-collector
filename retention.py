@@ -247,6 +247,22 @@ def audit(root):
     )
 
 
+def ingest(src, root, identity, live=False):
+    root.mkdir(parents=True, exist_ok=True)
+    # Serialize writers on Windows. The OS releases this lock even after a crash.
+    with (root / ".writer.lock").open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return _ingest(src, root, identity, live)
+
+
 def _ingest(src, root, identity, live):
     publish(root / "identity.json", encoded(identity))
     spans = boundaries(root)
