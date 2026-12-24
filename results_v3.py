@@ -54,7 +54,7 @@ def candidates(packets):
         yield from pairs(parts, x, n)
 
 
-def locate(entries, scope):
+def locate(entries, scope, observe=None):
     groups = collections.defaultdict(list)
     digest = hashlib.sha256()
     count = 0
@@ -77,6 +77,8 @@ def locate(entries, scope):
         digest.update(r.encoded(row))
         count += 1
         if inbound:
+            if observe:
+                observe(key, epoch, row["ns"], data[42:end])
             groups[key, epoch].append((row["raw_frame"], row["ns"], data[42:end]))
     hits = []
     for (key, _), rows in groups.items():
@@ -251,14 +253,14 @@ def continuity(root, proof, stats):
     stats["truncated"] = total
 
 
-def run(source, side, project=None):
+def run(source, side, project=None, observe=None):
     side_sha = o.sha(side)
     scope = o.Scope.read(side)
     if source.is_dir():
         require(project is None, "project requires raw file")
         proof = {}
         try:
-            hits, stats = locate(o.journal(source, scope, proof), scope)
+            hits, stats = locate(o.journal(source, scope, proof), scope, observe)
             continuity(source, proof, stats)
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             hits = []
@@ -273,7 +275,9 @@ def run(source, side, project=None):
         counts = o.counters()
         with source.open("rb") as src:
             head, scale = r.header(src)
-            hits, stats = locate((entry for _, entry in o.blocks(src, scale, scope, counts)), scope)
+            hits, stats = locate(
+                (entry for _, entry in o.blocks(src, scale, scope, counts)), scope, observe
+            )
         require(o.sha(source) == raw_sha, "source changed")
         stats.update(counts, raw_sha256=raw_sha)
     require(o.sha(side) == side_sha, "ownership log changed")
