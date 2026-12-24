@@ -10,7 +10,10 @@ where game = ?
 GET_MATCHES = """select
     id,
     occurred,
-    quality
+    quality,
+    basis,
+    parser,
+    ingested
 from matches
 where profile = ? and occurred >= ? and occurred < ?
 order by occurred, id

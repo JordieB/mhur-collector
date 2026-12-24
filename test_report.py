@@ -38,3 +38,22 @@ def test_independent_example(tmp_path):
         assert db.execute(
             "select count(distinct game),count(*) from cards where outcome='own'"
         ).fetchone() == (2, 3)
+
+
+def test_completion_without_supported_mode(tmp_path):
+    from board import UNKNOWN
+
+    with closing(history.open_db(tmp_path / "db")) as db:
+        raw = dict(sample(), link=None, cards=[UNKNOWN] * 4)
+        history.save(db, "p", raw, "journal")
+        result = history.report(db, "p")
+        assert result["summary"]["unknown_eligibility"] == 1
+        assert result["summary"]["eligible"] == 0
+        row = result["history"][0]
+        assert (
+            row["basis"] == "final_packet_utc_ns"
+            and row["parser"] == 1
+            and row["ingested"] > row["ns"]
+        )
+        assert row["fields"]["survival_seconds"]["unit"] == "seconds"
+        assert row["completion"] == "balanced_place"

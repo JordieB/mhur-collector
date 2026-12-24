@@ -124,18 +124,27 @@ def validate(profile, data, source):
             require(score is None, "unexpected score")
 
 
+UNITS = {
+    FIELDS[0]: "damage",
+    FIELDS[2]: "seconds",
+    FIELDS[-3]: "ordinal",
+    FIELDS[-2]: "points",
+    FIELDS[-1]: "points",
+}
+
+
 def report(db, profile, since=0, until=2**63 - 1, category=None):
     require(category is None or category in CATEGORIES, "category")
     require(0 <= since < until <= 2**63 - 1, "time range")
     games = []
     with db:
         db.execute("begin")
-        for game, ns, quality in db.execute(
+        for game, ns, quality, basis, parser, ingested in db.execute(
             queries.GET_MATCHES,
             (profile, since, until),
         ):
             fields = {
-                name: dict(value=value, reason=reason)
+                name: dict(value=value, reason=reason, unit=UNITS.get(name, "count"))
                 for name, value, reason in db.execute(queries.DETAIL, (game,))
             }
             outcomes = {
@@ -143,7 +152,21 @@ def report(db, profile, since=0, until=2**63 - 1, category=None):
                 for key, state, score in db.execute(queries.GET_CARDS, (game,))
                 if category is None or key == category
             }
-            games.append(dict(id=game, ns=ns, quality=quality, fields=fields, cards=outcomes))
+            evidence = "balanced_place" if fields["place"]["value"] else "profile_tables"
+            games.append(
+                dict(
+                    id=game,
+                    ns=ns,
+                    quality=quality,
+                    fields=fields,
+                    cards=outcomes,
+                    basis=basis,
+                    parser=parser,
+                    ingested=ingested,
+                    completion=evidence,
+                    eligibility="paired_ranked" if quality == "linked" else "unknown",
+                )
+            )
     return dict(history=games, summary=summarize(games, 1 if category else 4))
 
 
@@ -152,7 +175,7 @@ def summarize(games, expected):
     for game in games:
         unlinked += game["quality"] == "unlinked"
         states = [state for state, _ in game["cards"].values()]
-        if game["quality"] == "unlinked" and not game["fields"].get("place", {}).get("value"):
+        if game["eligibility"] == "unknown":
             continue
         eligible += 1
         if "own" in states:
