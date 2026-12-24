@@ -8,7 +8,8 @@ from test_import import session
 import watch
 
 
-def test_scoped_pipe(tmp_path, monkeypatch):
+def test_scoped_pipe(tmp_path, monkeypatch, windows_process_flag):
+    assert windows_process_flag is None
 
     source, _ = session(tmp_path)
     blob = source.read_bytes()
@@ -16,6 +17,7 @@ def test_scoped_pipe(tmp_path, monkeypatch):
 
     class Process:
         def __init__(self, cmd, **kwargs):
+            assert kwargs["stdout"] == watch.subprocess.PIPE
             seen.append(cmd)
             self.stdout = io.BytesIO(blob)
             self.alive = True
