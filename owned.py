@@ -124,3 +124,57 @@ def blocks(src, scale, scope, stats, advance=None):
 
 def counters():
     return dict(frames=0, owned=0, truncated=0, gap=None)
+
+
+def store(raw, scope, root, advance=None):
+    root.mkdir(parents=True, exist_ok=True)
+    spans = r.boundaries(root)
+    path = root / "identity.json"
+    identity = dict(game=scope.identity, raw=raw.name, first=scope.times[0])
+    # Never certify legacy rows by restarting an existing projection.
+    if not path.exists():
+        check(not spans, "missing projection identity, use a fresh directory")
+        identity["continuity"] = "truncated_before_v2"
+    else:
+        version = json.loads(path.read_bytes()).get("continuity")
+        check(version in (None, "truncated_before_v1", "truncated_before_v2"), "unknown projection")
+        if version:
+            identity["continuity"] = version
+    r.publish(path, r.encoded(identity))
+    stats = counters()
+    rows = []
+    with raw.open("rb") as src:
+        head, scale = r.header(src)
+        for pair in blocks(src, scale, scope, stats, advance):
+            if identity.get("continuity") == "truncated_before_v2":
+                # The checkpoint hashes every count, including evidence of zero.
+                pair[1].setdefault("truncated_before", 0)
+            rows.append(pair)
+            first = rows[0][1]["frame"]
+            if pair[1]["frame"] == spans.get(first, first + 255):
+                r.commit(root, head, rows, spans)
+                rows = []
+        check((stats["owned"] or 0) >= max(spans.values(), default=0), "shorter than checkpoints")
+        if rows:
+            r.commit(root, head, rows, spans)
+    checkpoints = [json.loads(p.read_bytes()) for p in sorted(root.glob("*.checkpoint"))]
+    gaps: list[dict] = [dict(reason=stats["gap"])] if stats["gap"] else []
+    if stats["truncated"]:
+        gaps.append(dict(reason="truncated raw records", count=stats["truncated"], barriers=True))
+    if not checkpoints:
+        gaps.append(dict(reason="no verified packets"))
+    r.finalize(
+        root,
+        dict(
+            status="partial",
+            scope="owned UDP projection only",
+            records_seen=stats["owned"],
+            persisted=sum(c["count"] for c in checkpoints),
+            checkpoint_digest=r.digest(r.encoded(checkpoints)),
+            gaps=gaps,
+        ),
+    )
+    r.event(
+        root, status="projection only, completeness unknown", **stats, ownership_gaps=scope.gaps
+    )
+    return stats
