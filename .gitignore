@@ -29,3 +29,13 @@ exports/
 sessions/
 captures/
 MHUR-local-archive/
+*.db
+*.db-*
+*.active
+*.sealed
+*.processing
+*.failed
+*.done
+queue.id
+writer.lock
+pending/

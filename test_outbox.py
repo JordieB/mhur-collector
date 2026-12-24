@@ -109,3 +109,34 @@ def test_stale_ownership(tmp_path, capsys):
         with pytest.raises(ValueError):
             queue.retry()
         assert target.read_bytes() == b"other" and sealed.is_file()
+
+
+def test_pressure_and_links(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, budget=1024)
+        foreign = queue.root / "archive"
+        foreign.write_bytes(bytes(1000))
+        with pytest.raises(ValueError):
+            queue.check_space()
+        foreign.unlink()
+        queue.check_space()
+        foreign.hardlink_to(home / "history.sqlite")
+        with pytest.raises(ValueError):
+            queue.retry()
+        foreign.unlink()
+        foreign.symlink_to(home / "history.sqlite")
+        with pytest.raises(ValueError):
+            queue.check_space()
+        foreign.unlink()
+        with monkeypatch.context() as mp:
+
+            def full(_):
+                raise OSError("full disk")
+
+            mp.setattr(os, "fsync", full)
+            with pytest.raises(OSError):
+                queue.submit("p", sample(), "watch")
+        queue.retry()
+        assert db.execute("select count(*) from matches").fetchone() == (1,)

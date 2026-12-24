@@ -96,6 +96,7 @@ class Queue:
     def retry(self):
         ordinary(self.root, True)
         failed = False
+        saved = None
         for path in sorted(self.root.iterdir()):
             info = ordinary(path)
             if not re.fullmatch(
@@ -121,7 +122,7 @@ class Queue:
             if path.suffix != ".done":
                 active = transition(path, ".processing")
                 try:
-                    history.save(self.db, profile, data, source)
+                    saved = history.save(self.db, profile, data, source)
                 except Exception:
                     failed = True
                     if expired:
@@ -138,7 +139,13 @@ class Queue:
             path.unlink()
         if failed:
             raise OSError("history recovery failed; capture paused")
+        return saved
 
     def submit(self, profile, data, source):
         self.seal(profile, data, source)
-        self.retry()
+        return self.retry()
+
+    def check_space(self):
+        ordinary(self.root, True)
+        used = sum(ordinary(path).st_size for path in self.root.iterdir())
+        require(used + 1024 <= self.budget, "storage pressure: watch paused")

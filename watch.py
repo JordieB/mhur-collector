@@ -137,8 +137,13 @@ def epoch(meta, ports, feed, wait, emit):
 
 def follow(profile, queue, wait):
     def emit(match):
-        queue.submit(profile, match, "watch")
-        print("Saved completed result", "linked" if match["link"] else "unlinked", flush=True)
+        game = queue.submit(profile, match, "watch")
+        print(
+            "Recorded or reconciled match",
+            game,
+            "linked" if match["link"] else "unlinked",
+            flush=True,
+        )
 
     while True:
         try:
@@ -146,6 +151,7 @@ def follow(profile, queue, wait):
         except ValueError, OSError, subprocess.SubprocessError, KeyError:
             print("Idle. Waiting for verified ownership.", flush=True)
         else:
+            queue.check_space()
             with Feed(meta, ports) as feed:
                 reason = epoch(meta, ports, feed, wait, emit)
             if reason == "stopped":
