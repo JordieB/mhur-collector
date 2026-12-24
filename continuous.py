@@ -145,3 +145,42 @@ def supervise(meta, root, proc, start, inbox, clock=time.monotonic, sleep=time.s
                 pid=proc.pid,
             )
     return reason
+
+
+def capture():
+    r.check(o.sha(d.EXE) == d.PIN, "dumpcap changed")
+    meta = d.identity()
+    d.current(meta)
+    root = r.ROOT / ("continuous-" + uuid.uuid4().hex)
+    root.mkdir(parents=True, exist_ok=False)
+    raw = root / "device.pcapng"
+    r.publish(
+        root / "session.json", r.encoded(dict(meta=meta, cap=LIMIT, status="partial until audited"))
+    )
+    inbox = queue.Queue()
+    worker = threading.Thread(target=tail, args=(raw, root, inbox), daemon=True)
+    worker.start()
+    print(root, flush=True)
+    print("After the match run in a second window: python -B mhur.py stop", root.name, flush=True)
+    start = time.monotonic()
+    try:
+        proc = subprocess.Popen(
+            command(meta, raw),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except OSError:
+        inbox.put(None)
+        worker.join(5)
+        r.event(root, status="launch failed")
+        raise
+    try:
+        reason = supervise(meta, root, proc, start, inbox)
+    finally:
+        worker.join(30)
+    if worker.is_alive():
+        r.event(root, status="journal timeout, replay closed raw")
+    r.publish(root / "closed.json", r.encoded(dict(reason=reason)))
+    return root, reason
