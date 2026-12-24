@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
 
+import pytest
+import sqlite3
 import history
 from occurrence import Stream
 from test_occurrence import packets
@@ -32,3 +34,30 @@ def test_idempotent(tmp_path):
         assert db.execute("select count(*) from matches").fetchone() == (2,)
         assert db.execute("select count(*) from receipts").fetchone() == (3,)
         assert not db.execute("pragma foreign_key_check").fetchall()
+
+
+def test_facts(tmp_path):
+    match = sample()
+    weak = dict(match, link=None, cards=[("unknown", None)] * 4)
+    weak["values"] = dict(match["values"], damage=None)
+    with closing(history.open_db(tmp_path / "results.db")) as db:
+
+        def save(row):
+            return history.save(db, "p", row, "raw")
+
+        game = save(weak)
+        assert save(match) == save(weak) == game
+        assert db.execute("select count(*) from fields").fetchone() == (10,)
+        assert db.execute("select count(*) from cards").fetchone() == (4,)
+        assert db.execute("select sum(score) from cards").fetchone() == (127,)
+        with pytest.raises(ValueError):
+            save(dict(match, values=dict(match["values"], damage=6)))
+        with pytest.raises(ValueError):
+            save(dict(match, link="a" * 64))
+        with pytest.raises(ValueError):
+            history.save(db, "other", weak, "raw")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("update cards set score=-1")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("update fields set amount=0 where metric='place'")
+        assert db.execute("select sum(score) from cards").fetchone() == (127,)

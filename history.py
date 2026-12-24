@@ -5,6 +5,7 @@ import json
 import sqlite3
 import time
 
+from collector import FIELDS
 from framing import require
 import migrations
 
@@ -56,8 +57,42 @@ def save(db, profile, data, source):
     with db:
         db.execute("begin immediate")
         game = identify(db, profile, data, now)
+        merge(db, game, data)
         db.execute(
             "insert into receipts values (?,?,?,1,?) on conflict do nothing",
             (game, digest, source, now),
         )
     return game
+
+
+CATEGORIES = ("damage", "kos", "recovered", "rescued")
+
+
+def merge(db, game, data):
+    old_values = dict(db.execute("select metric,amount from fields where game=?", (game,)))
+    for key in FIELDS:
+        value = data["values"][key]
+        if old_values.get(key) is not None:
+            require(value is None or value == old_values[key], "personal conflict")
+            continue
+        reason = None if value is not None else "unchecked" if key in FIELDS[-3:] else "absent"
+        db.execute(
+            """insert into fields values (?,?,?,?) on conflict(game,metric)
+               do update set amount=excluded.amount, reason=excluded.reason""",
+            (game, key, value, reason),
+        )
+    existing = {
+        key: (outcome, score)
+        for key, outcome, score in db.execute(
+            "select category,outcome,score from cards where game=?", (game,)
+        )
+    }
+    for category, (state, score) in zip(CATEGORIES, data["cards"], strict=True):
+        if category in existing and existing[category][0] != "unknown":
+            require(state == "unknown" or (state, score) == existing[category], "award conflict")
+            continue
+        db.execute(
+            """insert into cards values (?,'last',?,?,?) on conflict(game,phase,category)
+               do update set outcome=excluded.outcome,score=excluded.score""",
+            (game, category, state, score),
+        )
