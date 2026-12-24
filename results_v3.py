@@ -78,3 +78,93 @@ def locate(entries, scope):
                 (key, len(rows), args, [t for i, t, _ in rows if i in {p[0] for p in parts}])
             )
     return hits, dict(owned=count, truncated=epoch, gap=None, stream_sha256=digest.hexdigest())
+
+
+def extract(parts, x, n, p, rank, q, rating):
+    tail = p + 128 * len(rank)
+    require(tail + 64 <= q - 16 and q + 96 * len(rating) <= n, "short tables")
+    a = {k: v for k, v, _ in rank}
+    b = {k: v for k, v, _ in rating}
+    require(len(a) == len(rank) and len(b) == len(rating), "duplicate categories")
+    require(
+        {1, 2} <= a.keys()
+        and len({5, 6, 7, 8, 9, 10} & a.keys()) >= 3
+        and 1 in b
+        and len(b.keys() & old.LABELS.keys()) >= 4,
+        "insufficient personal table anchors",
+    )
+    require(a[1] == b[1] and a[1] >= 0, "inconsistent personal rows")
+    require(a[2] >= 0 and (5 not in b or a[2] == b[5]), "inconsistent KO evidence")
+    delta = signed(x, tail + 32)
+    balanced = delta == sum(row[2] for row in rank)
+    values = dict.fromkeys(old.FIELDS)
+    source = {}
+    reasons = {}
+    if balanced and 1 <= a.get(5, -1) <= 24:
+        values["place"] = a[5]
+        source["place"] = dict(table="ranked", key=5, **at(parts, p + 128 * list(a).index(5) + 32))
+    else:
+        reasons["place"] = "unchecked ranked sum or missing/invalid place"
+    if balanced and 104 in a and not a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104}:
+        values["ranked_points_delta"] = delta
+        source["ranked_points_delta"] = dict(
+            method="stored, checked against ranked row sum", **at(parts, tail + 32)
+        )
+    else:
+        reasons["ranked_points_delta"] = (
+            "entry cost absent, unknown ranked category or unchecked sum"
+        )
+    for k, label in old.LABELS.items():
+        if k not in b:
+            reasons[label] = f"Rating key {k} absent. No count inferred."
+    for i, (k, v, points) in enumerate(rating):
+        if k not in old.LABELS:
+            continue
+        label = old.LABELS[k]
+        if not v.is_integer() or v < 0 or points < 0:
+            reasons[label] = "invalid personal metric or score"
+            continue
+        values[label] = int(v)
+        source[label] = dict(table="rating", key=k, **at(parts, q + 96 * i + 32))
+    try:
+        require(not (b.keys() - old.LABELS.keys() - RATING_AUX), "unverified Rating category")
+        require(
+            not any(old.LABELS[k] in reasons for k in b if k in old.LABELS), "invalid Rating row"
+        )
+        require(5 in b or a[2] == 0, "missing Rating KO evidence")
+        values["Rating"], source["Rating"] = total(x, n, q, rating)
+    except ValueError as exc:
+        reasons["Rating"] = str(exc)
+    return dict(
+        entry_cost_present=104 in a,
+        rank_sum_checked=balanced,
+        values=values,
+        source=source,
+        reasons=reasons,
+        frames=[part[0] for part in parts],
+        sequences=[part[2] for part in parts],
+        ranked_first_bit=p,
+        rating_first_bit=q,
+        span_ms=round((parts[-1][1] - parts[0][1]) * 1000, 3),
+    )
+
+
+def decide(hits):
+    try:
+        require(len(hits) == 1, "ambiguous candidates" if hits else "no complete paired candidate")
+        key, count, args, times = hits[0]
+        out = extract(*args)
+        out.update(
+            status="partial" if out["reasons"] else "candidate",
+            local_port=key[0],
+            remote_port=key[-1],
+            inbound=count,
+            ns=times,
+        )
+        return out
+    except ValueError as exc:
+        return dict(
+            status="abstain",
+            values=dict.fromkeys(old.FIELDS),
+            reasons=dict.fromkeys(old.FIELDS, str(exc)),
+        )
