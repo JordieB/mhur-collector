@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sqlite3
 import sys
 import time
 import json
@@ -50,11 +51,31 @@ def ordinary(path, directory=False):
     return info
 
 
-def prepare(home):
+def validate_location(home):
     require(home.is_absolute() and ".." not in home.parts, "direct local home required")
     for root in (home, *home.parents):
         require(not (root / ".git").exists(), "history cannot live in Git")
         require(not root.is_symlink() and not root.is_junction(), "unsafe ancestor")
+
+
+def validate_reader(path):
+    validate_location(path.parent)
+    ordinary(path.parent, True)
+    ordinary(path)
+    for suffix in ("-journal", "-shm", "-wal"):
+        sidecar = path.with_name(path.name + suffix)
+        try:
+            ordinary(sidecar)
+        except FileNotFoundError:
+            continue
+    # Even mode=ro can create shared memory for a WAL database.
+    with path.open("rb") as stream:
+        if 2 in stream.read(20)[18:20]:
+            raise sqlite3.DatabaseError("unsupported WAL database")
+
+
+def prepare(home):
+    validate_location(home)
     home.mkdir(mode=0o700, exist_ok=True)
     ordinary(home, True)
     for name in (

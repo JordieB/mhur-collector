@@ -79,8 +79,7 @@ def operate(args, lock, doctor):
     require(not home.resolve().is_relative_to(retention.ROOT.resolve()), "archive protected")
     path = home / "history.sqlite"
     if args.command in ("history", "detail", "summary"):
-        require(path.is_file(), "no history")
-        outbox.prepare(home)
+        outbox.validate_reader(path)
         result = query(path, args)
         if args.text:
             readout.display(result, args)
