@@ -145,3 +145,46 @@ def scope(meta):
             )
             tcp.setdefault(key, []).append(pid)
     return udp, {k for k, v in tcp.items() if v == [meta["pid"]]}
+
+
+LIMIT = 1200
+BUDGET = 256_000_000
+
+
+def command(meta, snapshot, seconds, budget):
+    udp, tcp = snapshot
+    require((udp or tcp) and 1 <= seconds < LIMIT and 1 <= budget <= BUDGET, "empty scope or limit")
+    ip = ipaddress.IPv4Address(meta["ip"])
+    require(
+        ip.is_private and not (ip.is_loopback or ip.is_unspecified or ip.is_link_local),
+        "unexpected interface",
+    )
+    clauses = []
+    for a, b in [("src", "dst"), ("dst", "src")]:
+        if udp:
+            ports = " or ".join(f"{a} port {int(port)}" for port in sorted(udp))
+            clauses.append(f"(udp and {a} host {ip} and ({ports}))")
+        for lp, remote, rp in sorted(tcp):
+            clauses.append(
+                f"(tcp and {a} host {ip} and {a} port {int(lp)} and "
+                f"{b} host {ipaddress.IPv4Address(remote)} and {b} port {int(rp)})"
+            )
+    adapter = r"\Device\NPF_{" + str(uuid.UUID(meta["adapter"])).upper() + "}"
+    return [
+        str(EXE),
+        "-i",
+        adapter,
+        "-p",
+        "-s",
+        "0",
+        "-f",
+        "ip and (" + " or ".join(clauses) + ")",
+        "-a",
+        f"duration:{seconds}",
+        "-a",
+        f"filesize:{budget // 1000}",
+        "-F",
+        "pcapng",
+        "-w",
+        "-",
+    ]
