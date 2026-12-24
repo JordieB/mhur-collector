@@ -9,6 +9,17 @@ import continuous as capture
 import retention as r
 
 
+def operation_lock(lock):
+    if sys.platform == "win32":
+        import msvcrt
+
+        getattr(msvcrt, "locking")(lock.fileno(), getattr(msvcrt, "LK_NBLCK"), 1)
+    else:
+        import fcntl
+
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def doctor():
     checks = {
         "Windows x64 CPython 3.14.11": capture.supported_shutdown(),
@@ -95,12 +106,11 @@ def main(argv=None):
             return 0 if doctor() else 3
         if args.command == "stop":
             return stop(args.session)
-        import msvcrt
 
         r.ROOT.mkdir(parents=True, exist_ok=True)
         with (r.ROOT / ".operation").open("a+b") as lock:
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            operation_lock(lock)
             return operate(args)
     except Exception as exc:
         print(

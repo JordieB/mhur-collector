@@ -27,6 +27,7 @@ select = ["E9", "F"]
 [tool.pyright]
 include = ["*.py"]
 pythonVersion = "3.14"
+pythonPlatform = "Windows"
 [tool.coverage.run]
 branch = true
 source = ["."]

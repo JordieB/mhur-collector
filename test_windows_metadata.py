@@ -26,7 +26,7 @@ def test_scope_and_resolution(monkeypatch):
             ct.memmove(buf, struct.pack("<I", 0), 4)
             return 0
 
-    monkeypatch.setattr(d.ct, "windll", Mock(iphlpapi=Api()))
+    monkeypatch.setattr(d.ct, "windll", Mock(iphlpapi=Api()), raising=False)
     assert d.scope(meta) == ({12345: 10}, set())
 
 
@@ -41,5 +41,5 @@ def test_endpoint_table(monkeypatch):
                 struct.pack_into("<Q", buf, 8 + 16, 10)
             return 0
 
-    monkeypatch.setattr(d.ct, "windll", Mock(iphlpapi=Api()))
+    monkeypatch.setattr(d.ct, "windll", Mock(iphlpapi=Api()), raising=False)
     assert d.endpoints() == [(2, "192.0.2.1", 12345, 7, 10)]
