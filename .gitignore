@@ -39,3 +39,5 @@ MHUR-local-archive/
 queue.id
 pending/
 mhur-history/
+writer.lock
+*.sqlite-*

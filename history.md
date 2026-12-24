@@ -20,17 +20,17 @@ python -I -S -B launch.py watch --profile p1 --accept-owned-udp
 
 "Idle" waits for a verified process and exclusive IPv4 UDP socket. "Watching" means the filter was launched. A gap, adapter exit or port change discards incomplete messages. The watcher reacquires verified ownership automatically, including after a game restart. Press Ctrl+C in the same window to opt out. Wait for shutdown before changing accounts.
 
-The adapter uses the pinned executable and a host and port filter. Only inbound frames between agreeing ownership samples enter the decoder. It reassembles across contiguous in-memory batches. The native pipe rotates after 1,199 seconds or 256,000,000 bytes, whichever comes first. Each relaunch introduces a gap. A four-million-byte reader limit protects memory. Lost, interrupted and unverified traffic can leave missing results.
+The adapter uses the pinned executable and a host and port filter. Only inbound frames between agreeing ownership samples enter the decoder. It reassembles across contiguous in-memory batches. The native pipe rotates after 1,199 seconds or 256,000,000 bytes, whichever comes first. Each relaunch introduces a gap. The pipe reader buffers at most four million frame bytes at a time. Lost, interrupted and unverified traffic can leave missing results.
 
 ## Review results
 
 ```powershell
-python -I -S -B launch.py history --profile p1
-python -I -S -B launch.py detail 1 --profile p1
-python -I -S -B launch.py summary --profile p1 --phase last --category kos
+python -I -S -B launch.py history --profile p1 --text
+python -I -S -B launch.py detail 1 --profile p1 --text
+python -I -S -B launch.py summary --profile p1 --phase last --category kos --text --from-utc 2026-01-01T00:00:00Z
 ```
 
-Use an ID from `history` for `detail`. Reads return JSON. The default window is the whole profile. Use `--from-ns` inclusive and `--until-ns` exclusive for UTC epoch nanoseconds. The final message packet supplies event time. A null personal metric has a reason. Use the returned units and preserve the sign of the ranked change.
+Use an ID from `history` for `detail`. Add `--text` to see UTC instants and fractions, or omit it for JSON. `--from-utc` and `--until-utc` take UTC instants with a Z suffix and up to nine fractional digits. The default window is the whole profile. Use `--from-ns` inclusive and `--until-ns` exclusive for UTC epoch nanoseconds. The final message packet supplies event time. A null personal metric has a reason. Use the returned units and preserve the sign of the ranked change.
 
 Only the tested eight-row ranked layout is eligible for Last Phase analysis. The four categories are Damage, K.O., Recovered and Rescued. Omit `--category` to combine them. One confirmed own card resolves a positive match. All selected outcomes must resolve without an own card to count a negative. Other eligible matches stay unknown. Unsupported layouts have unknown eligibility. Earlier phases are excluded.
 
@@ -44,7 +44,7 @@ Import only trusted personal recordings with the matching original ownership log
 python -I -S -B launch.py import-history SOURCE --ownership OWNERSHIP --closed --profile p1
 ```
 
-The import counts observations before deduplication. Raw, journal and watch inputs use the same final packet time, socket creation epoch, channel and sequence. An eight-second retry window treats nearby retransmissions on that stream as one occurrence. Distinct sequences can carry identical scores. If evidence conflicts, ingestion stops and retains the pending record. An opaque, one-way contributor proof binds an alias when the profile link is available. This is an experimental consistency check. Unlinked completions use the selected alias and show their uncertainty.
+The import counts observations before deduplication. Raw, journal and watch inputs use the same final packet time, socket creation epoch, channel and sequence. An eight-second retry window treats nearby retransmissions on that stream as one occurrence. Distinct sequences can carry identical scores. A known profile conflict stops the import before sealing the conflicting observation. Check your alias before retrying. Evidence conflicts during commit leave a pending record. An opaque, one-way contributor proof binds an alias when the profile link is available. This is an experimental consistency check. Unlinked completions use the selected alias and show their uncertainty.
 
 ## Storage and recovery
 
@@ -56,7 +56,7 @@ Only minimized completed observations enter the pending directory. The watcher r
 python -I -S -B launch.py retry --profile p1
 ```
 
-Every writer retries pending records from their original profiles. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `retry`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
+Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `retry`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
 
 If history is empty, check the selected profile, time bounds, scope gaps and decoder abstentions. A process exit alone cannot prove completion. Leave unexpected files, storage links and invalid pending records alone for inspection. Verify the current local account before resuming after a contributor conflict.
 
