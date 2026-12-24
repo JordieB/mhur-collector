@@ -41,3 +41,58 @@ def test_scoped_pipe(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         with watch.Feed(meta, {}):
             raise AssertionError("unscoped launch")
+
+
+def test_idle_rotate_and_resume(tmp_path, monkeypatch):
+    from contextlib import closing
+    import history
+    import outbox
+
+    source, side = session(tmp_path)
+    from owned import Scope
+
+    times = Scope.read(side).times
+    batch = list(watch.frames(io.BytesIO(source.read_bytes())))
+    events = []
+    ticks = iter(range(10))
+    sizes = iter([[], batch[:1], batch[1:4], batch[4:]])
+
+    class Fake:
+        def __init__(self, meta, ports):
+            events.append(("started", meta["pid"], ports))
+            self.finished = watch.threading.Event()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            events.append("closed")
+
+        def take(self):
+            return next(sizes, [])
+
+    snapshots = iter([None, 1, 1, 1, 1, None, 2, 2, 2, 2, None])
+
+    def sample(meta):
+        pid = next(snapshots)
+        if not pid:
+            raise ValueError("lost ownership")
+        return dict(pid=pid, started=1, ip="192.0.2.1"), {12345: 1}
+
+    clock = iter([times[0], *[times[0] + 2_000_000_000 + j * 1000000 for j in range(3)]] * 2)
+    monkeypatch.setattr(watch, "Feed", Fake)
+    monkeypatch.setattr(watch, "snapshot", sample)
+    monkeypatch.setattr(watch, "time_ns", lambda: next(clock))
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db)
+        watch.follow("player", queue, lambda _: next(ticks, False) is not False)
+        assert db.execute("select count(*) from matches").fetchone() == (2,)
+        assert events == [
+            ("started", 1, {12345: 1}),
+            "closed",
+            ("started", 2, {12345: 1}),
+            "closed",
+        ]
+        assert not list(queue.root.iterdir())
