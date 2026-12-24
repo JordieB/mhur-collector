@@ -245,3 +245,25 @@ def audit(root):
         interruption_events=len(list(root.glob("event-*"))),
         orphan_parts=len(list(root.glob("*.part"))),
     )
+
+
+def _finish_ingest(root, chunks, gaps, number, source_bytes, live):
+    if not chunks:
+        gaps.append(dict(reason="no packets"))
+    out: dict = dict(
+        status="partial" if gaps or live else "source_replayed",
+        scope="one segment only; match completeness unknown",
+        records_seen=number,
+        persisted=sum(x["count"] for x in chunks),
+        chunks=len(chunks),
+        gaps=gaps,
+        checkpoint_digest=digest(encoded(chunks)),
+    )
+    if live:
+        out["source_bytes"] = source_bytes
+    failed = [x["first"] for x in chunks if "faults" in x]
+    if failed:
+        out.update(status="partial", degraded_chunk_starts=failed)
+    else:
+        finalize(root, out)
+    return out
