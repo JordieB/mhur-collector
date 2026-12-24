@@ -1,0 +1,53 @@
+"""Exercise the closed and streaming decoders with synthetic complete UDP messages."""
+
+from test_board import message, pair
+from test_synthetic_result import body, envelope
+from leaderboard import put
+
+
+def packets(data=None, sequence=1023):
+    word, bits = data or message()
+    split = bits // 2
+    return [
+        envelope(word & ((1 << split) - 1), split, 1, sequence),
+        envelope(word >> split, bits - split, 2, (sequence + 1) % 1024),
+    ]
+
+
+def test_completions():
+    from occurrence import Stream
+
+    stream = Stream()
+    first, last = packets()
+    assert not stream.push(1, 100, first)
+    assert not stream.push(2, 101, last)
+    (match,) = stream.push(1, 102, last)
+    assert match["at"] == 102 and match["values"]["place"] == 2
+    assert match["cards"][0] == ("own", 123)
+    assert not stream.push(1, 103, last)
+    assert not stream.push(1, 104, first)
+    stream.reset()
+    assert not stream.push(1, 105, last)
+
+
+def test_completion_boundary():
+    from occurrence import Stream
+
+    stream = Stream()
+
+    def run(data):
+        first, last = packets(data)
+        stream.push(1, 20, first)
+        return stream.push(1, 21, last)
+
+    x, n = body()
+    assert not run((put(x, 16 + 6 * 128 + 32, 32, 99), n))
+    (partial,) = run((x, n))
+    assert partial["link"] is None and partial["values"]["place"] == 2
+    data = message()
+    _, x, n, p, _, q, _ = pair(data)
+    (partial,) = run((put(x, p - 185 - 224 * 8, 16, 1), n))
+    assert partial["cards"] == [("unknown", None)] * 4
+    assert not run((x % (1 << q), q))
+    small, width = body()
+    assert not run((small | (small << width), 2 * width))
