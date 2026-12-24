@@ -6,11 +6,20 @@ import sys
 import time
 import json
 import re
+import uuid
 
 import history
 from retention import digest, encoded
 
 from framing import require
+
+
+def transition(path, stage):
+    target = path.with_suffix(stage)
+    if path != target:
+        require(not os.path.lexists(target), "occupied destination")
+        path.rename(target)
+    return target
 
 
 def ordinary(path, directory=False):
@@ -46,6 +55,7 @@ def prepare(home):
         "history.sqlite-shm",
         "history.sqlite-wal",
         "writer.lock",
+        "queue.id",
     ):
         if os.path.lexists(home / name):
             ordinary(home / name, name == "pending")
@@ -58,6 +68,14 @@ class Queue:
         prepare(home)
         self.root = home / "pending"
         self.root.mkdir(mode=0o700, exist_ok=True)
+        marker = home / "queue.id"
+        if not marker.exists():
+            with marker.open("xb") as f:
+                f.write(uuid.uuid4().bytes)
+                f.flush()
+                os.fsync(f.fileno())
+        require(ordinary(marker).st_size == 16, "bad queue installation")
+        self.owner = marker.read_bytes()
         self.db, self.budget, self.age, self.clock = db, budget, age, clock
 
     def seal(self, profile, data, source):
@@ -66,12 +84,14 @@ class Queue:
         ordinary(self.root, True)
         used = sum(ordinary(path).st_size for path in self.root.iterdir())
         require(used + len(blob) <= self.budget, "pending limit: capture paused")
-        path = self.root / f"{int(self.clock())}-{digest(blob)}.active"
+        stem = f"{int(self.clock())}-{digest(blob)}"
+        tag = digest(self.owner + stem.encode())
+        path = self.root / f"{stem}-{tag}.active"
         with path.open("xb") as f:
             f.write(blob)
             f.flush()
             os.fsync(f.fileno())
-        return path.rename(path.with_suffix(".sealed"))
+        return transition(path, ".sealed")
 
     def retry(self):
         ordinary(self.root, True)
@@ -79,23 +99,27 @@ class Queue:
         for path in sorted(self.root.iterdir()):
             info = ordinary(path)
             if not re.fullmatch(
-                r"[0-9]{1,12}-[a-f0-9]{64}\.(active|sealed|processing|done|failed)", path.name
+                r"[0-9]{1,12}-[a-f0-9]{64}-[a-f0-9]{64}\.(active|sealed|processing|done|failed)",
+                path.name,
             ):
+                continue
+            stem, tag = path.stem.rsplit("-", 1)
+            if digest(self.owner + stem.encode()) != tag:
                 continue
             require(info.st_size <= 4096, "oversize pending record")
             blob = path.read_bytes()
-            stamp, checksum = path.stem.split("-")
+            stamp, checksum = stem.split("-")
             expired = self.clock() - int(stamp) >= self.age
             if digest(blob) != checksum:
-                if expired and path.suffix == ".active" and not blob:
-                    print("Removing expired interrupted empty write", file=sys.stderr)
+                if expired and path.suffix == ".active":
+                    print("Removing expired partial write; possible result loss", file=sys.stderr)
                     path.unlink()
                     continue
                 raise ValueError("incomplete pending record")
             profile, data, source = json.loads(blob)
             history.validate(profile, data, source)
             if path.suffix != ".done":
-                active = path.rename(path.with_suffix(".processing"))
+                active = transition(path, ".processing")
                 try:
                     history.save(self.db, profile, data, source)
                 except Exception:
@@ -108,9 +132,9 @@ class Queue:
                         )
                         active.unlink()
                     else:
-                        active.rename(active.with_suffix(".failed"))
+                        transition(active, ".failed")
                     continue
-                path = active.rename(active.with_suffix(".done"))
+                path = transition(active, ".done")
             path.unlink()
         if failed:
             raise OSError("history recovery failed; capture paused")

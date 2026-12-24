@@ -87,3 +87,25 @@ def test_expiry(tmp_path, monkeypatch, capsys):
             queue.retry()
         assert "expired" in capsys.readouterr().err
         assert not list(queue.root.iterdir())
+
+
+def test_stale_ownership(tmp_path, capsys):
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, age=10, clock=lambda: 10)
+        sealed = queue.seal("p", sample(), "raw")
+        partial = sealed.rename(sealed.with_suffix(".active"))
+        partial.write_bytes(partial.read_bytes()[:73])
+        foreign = queue.root / ("5-" + "0" * 64 + ".active")
+        foreign.touch()
+        queue.clock = lambda: 30
+        outbox.Queue(home, db, clock=queue.clock, age=10).retry()
+        assert "expired" in capsys.readouterr().err
+        assert sorted(queue.root.iterdir()) == [foreign]
+        sealed = queue.seal("p", sample(), "watch")
+        target = sealed.with_suffix(".processing")
+        target.write_bytes(b"other")
+        with pytest.raises(ValueError):
+            queue.retry()
+        assert target.read_bytes() == b"other" and sealed.is_file()
