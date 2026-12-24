@@ -43,3 +43,47 @@ def test_pending(tmp_path, monkeypatch):
         queue.retry()
         assert not list(queue.root.iterdir())
         assert db.execute("select count(*) from matches").fetchone() == (1,)
+
+
+def test_crash_both_sides(tmp_path, monkeypatch):
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    now = [20]
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, clock=lambda: now[0], age=5)
+        queue.seal("p", sample(), "watch")
+        foreign = queue.root / "original.png"
+        foreign.write_bytes(b"unchanged")
+
+        def fail(*args):
+            raise OSError("simulated")
+
+        with monkeypatch.context() as mp:
+            mp.setattr(history, "save", fail)
+            with pytest.raises(OSError):
+                queue.retry()
+        assert len(list(queue.root.glob("*.failed"))) == 1
+        now[0] += 10
+        with monkeypatch.context() as mp:
+            mp.setattr(type(home), "unlink", fail)
+            with pytest.raises(OSError):
+                queue.retry()
+        assert list(queue.root.glob("*.done"))
+        outbox.Queue(home, db).retry()
+        assert list(queue.root.iterdir()) == [foreign]
+        assert db.execute("select count(*) from matches").fetchone() == (1,)
+
+
+def test_expiry(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, age=10, clock=lambda: 100)
+        sealed = queue.seal("p", sample(), "raw")
+        sealed.rename(sealed.with_suffix(".active"))
+        monkeypatch.setattr(history, "save", lambda *args: (_ for _ in ()).throw(OSError()))
+        queue.clock = lambda: 111
+        with pytest.raises(OSError):
+            queue.retry()
+        assert "expired" in capsys.readouterr().err
+        assert not list(queue.root.iterdir())

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sys
 import time
 import json
 import re
@@ -74,6 +75,7 @@ class Queue:
 
     def retry(self):
         ordinary(self.root, True)
+        failed = False
         for path in sorted(self.root.iterdir()):
             info = ordinary(path)
             if not re.fullmatch(
@@ -82,13 +84,37 @@ class Queue:
                 continue
             require(info.st_size <= 4096, "oversize pending record")
             blob = path.read_bytes()
-            require(digest(blob) == path.stem.split("-")[1], "incomplete pending record")
+            stamp, checksum = path.stem.split("-")
+            expired = self.clock() - int(stamp) >= self.age
+            if digest(blob) != checksum:
+                if expired and path.suffix == ".active" and not blob:
+                    print("Removing expired interrupted empty write", file=sys.stderr)
+                    path.unlink()
+                    continue
+                raise ValueError("incomplete pending record")
+            profile, data, source = json.loads(blob)
+            history.validate(profile, data, source)
             if path.suffix != ".done":
                 active = path.rename(path.with_suffix(".processing"))
                 try:
-                    history.save(self.db, *json.loads(blob))
+                    history.save(self.db, profile, data, source)
                 except Exception:
-                    active.rename(active.with_suffix(".failed"))
-                    raise
+                    failed = True
+                    if expired:
+                        print(
+                            "Pending result expired after final retry; result lost",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        active.unlink()
+                    else:
+                        active.rename(active.with_suffix(".failed"))
+                    continue
                 path = active.rename(active.with_suffix(".done"))
             path.unlink()
+        if failed:
+            raise OSError("history recovery failed; capture paused")
+
+    def submit(self, profile, data, source):
+        self.seal(profile, data, source)
+        self.retry()
