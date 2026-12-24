@@ -50,7 +50,7 @@ def test_away_from_sources(tmp_path):
     assert not list((tmp_path / "mhur-history" / "pending").iterdir())
 
 
-def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch):
+def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
     import launch
     import mhur
     import watch
@@ -92,6 +92,10 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch):
     with monkeypatch.context() as fault:
         fault.setattr(history, "save", fail)
         assert launch.run(["watch", "--accept-owned-udp", *args]) == 3
+    output_log = capsys.readouterr()
+    assert "ERROR" in output_log.out and not output_log.err
+    debug = (tmp_path / "mhur-history" / "watch-debug.log").read_text()
+    assert "save failed: OSError" in debug and "simulated write fault" not in debug
     folder = tmp_path / "mhur-history" / "pending"
     assert len(list(folder.glob("*.failed"))) == 1
     assert invoke(tmp_path, "summary")["summary"]["completed"] == 0

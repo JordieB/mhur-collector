@@ -9,9 +9,18 @@ import re
 import uuid
 
 import history
+import watchlog
 from retention import digest, encoded
 
 from framing import require
+
+
+def warn(detail, message):
+    if watchlog.active:
+        watchlog.debug(detail)
+        watchlog.show(message, "WARNING")
+    else:
+        print(detail, file=sys.stderr, flush=True)
 
 
 def transition(path, stage):
@@ -114,31 +123,37 @@ class Queue:
             expired = self.clock() - int(stamp) >= self.age
             if digest(blob) != checksum:
                 if expired and path.suffix == ".active":
-                    print("Removing expired partial write; possible result loss", file=sys.stderr)
+                    warn(
+                        "Removing expired partial write; possible result loss",
+                        "An unfinished result expired and may be lost.",
+                    )
                     path.unlink()
                     continue
                 raise ValueError("incomplete pending record")
             profile, data, source = json.loads(blob)
             history.validate(profile, data, source)
             if expired and path.suffix != ".done":
-                print(
+                warn(
                     "Expired pending result. Running final retry for original profile.",
-                    file=sys.stderr,
+                    "Trying one last time to save an older result.",
                 )
             elif selected is not None and profile != selected and path.suffix != ".done":
-                print("Other profile pending. Use retry with its alias.", file=sys.stderr)
+                warn(
+                    "Other profile pending. Use retry with its alias.",
+                    "Another profile has unsaved results. Run retry with that profile.",
+                )
                 continue
             if path.suffix != ".done":
                 active = transition(path, ".processing")
                 try:
                     saved = history.save(self.db, profile, data, source)
-                except Exception:
+                except Exception as exc:
+                    watchlog.debug(f"save failed: {watchlog.category(exc)}")
                     failed = True
                     if expired:
-                        print(
+                        warn(
                             "Pending result expired after final retry; result lost",
-                            file=sys.stderr,
-                            flush=True,
+                            "An older match result could not be saved and was lost.",
                         )
                         active.unlink()
                     else:

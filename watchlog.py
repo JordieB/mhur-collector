@@ -3,7 +3,6 @@
 from datetime import datetime
 from contextlib import contextmanager
 import os
-import outbox
 
 
 def show(message, level="INFO"):
@@ -28,6 +27,8 @@ def unavailable():
 
 @contextmanager
 def session(home):
+    import outbox
+
     global _stream, active
     active = True
     path = home / "watch-debug.log"
