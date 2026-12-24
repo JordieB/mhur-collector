@@ -128,6 +128,7 @@ def test_status_transitions(monkeypatch, capsys, tmp_path):
         watch.follow("player", Mock(), lambda delay: polls.append(delay) is None)
     log = (tmp_path / "watch-debug.log").read_text()
     assert log.count("ownership changed") == 3
+    assert log.count("scope lost") == 1
     assert log.count("waiting") == 4
     assert all(line.split()[2] == "DEBUG" for line in log.splitlines())
     assert polls == [1, 1, "start", 1, "start", 1, "start", 1, "start", 1, 1, 1, "start"]
@@ -142,7 +143,6 @@ def test_status_transitions(monkeypatch, capsys, tmp_path):
         ["INFO", "Tracking"],
         ["WARNING", "Some"],
         ["INFO", "Tracking"],
-        ["WARNING", "Some"],
         ["INFO", "Waiting"],
         ["INFO", "Tracking"],
     ]

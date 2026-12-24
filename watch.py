@@ -149,8 +149,7 @@ def follow(profile, queue, wait):
 
     started = False
     status = None
-    last_gap = None
-    warned_at = 0
+    warned_at = None
     while True:
         try:
             meta, ports = snapshot(None)
@@ -164,7 +163,7 @@ def follow(profile, queue, wait):
             if status != "idle":
                 watchlog.show("Waiting for the game to connect. Press Ctrl+C to stop.")
                 status = "idle"
-                last_gap = None
+                warned_at = None
         else:
             queue.check_space()
             with Feed(meta, ports) as feed:
@@ -179,10 +178,9 @@ def follow(profile, queue, wait):
             if reason == "stopped":
                 break
             now = monotonic()
-            if reason != last_gap or now - warned_at >= 30:
+            if warned_at is None or now - warned_at >= 30:
                 watchlog.show("Some results may be missed. Reconnecting automatically.", "WARNING")
                 status = "gap"
-                last_gap = reason
                 warned_at = now
         if not wait(1):
             break
