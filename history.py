@@ -125,15 +125,6 @@ def validate(profile, data, source):
             require(score is None, "unexpected score")
 
 
-UNITS = {
-    FIELDS[0]: "damage",
-    FIELDS[2]: "seconds",
-    FIELDS[-3]: "ordinal",
-    FIELDS[-2]: "points",
-    FIELDS[-1]: "points",
-}
-
-
 def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
     require(category is None or category in CATEGORIES, "category")
     require(0 <= since < until <= 2**63 - 1, "time range")
@@ -145,8 +136,8 @@ def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
             (profile, since, until),
         ):
             fields = {
-                name: dict(value=value, reason=reason, unit=UNITS.get(name, "count"))
-                for name, value, reason in db.execute(queries.DETAIL, (game,))
+                name: dict(value=value, reason=reason, unit=unit)
+                for name, value, reason, unit in db.execute(queries.DETAIL, (game,))
             }
             outcomes = {
                 key: (state, score)

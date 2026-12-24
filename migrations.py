@@ -69,6 +69,25 @@ CREATE TABLE receipts (
     supported IN (0, 1)
 );
 """,
+    """create view personal as
+select
+    game,
+    metric,
+    amount,
+    reason,
+    case metric
+        when 'damage' then 'damage' when
+            'survival_seconds'
+            then 'seconds'
+        when 'place' then 'ordinal' when
+            'ranked_points_delta'
+            then 'points' when
+            'Rating'
+            then 'points'
+        else 'count'
+    end as units
+from fields;
+""",
 ]
 
 

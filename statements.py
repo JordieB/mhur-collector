@@ -38,8 +38,9 @@ where stream = ? and occurred between ? and ?
 DETAIL = """select
     metric,
     amount,
-    reason
-from fields
+    reason,
+    units
+from personal
 where game = ?
 """
 

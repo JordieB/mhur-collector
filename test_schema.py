@@ -9,7 +9,7 @@ def test_migrations(tmp_path):
     path = tmp_path / "history.db"
     with sqlite3.connect(path) as db:
         migrations.upgrade(db)
-        assert db.execute("pragma user_version").fetchone() == (3,)
+        assert db.execute("pragma user_version").fetchone() == (4,)
         assert db.execute("pragma foreign_keys").fetchone() == (1,)
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("insert into profiles values ('', null)")
@@ -30,3 +30,17 @@ def test_upgrade_rollback(tmp_path, monkeypatch):
         monkeypatch.setattr(migrations, "STEPS", steps)
         migrations.upgrade(db)
         assert db.execute("select profile from profiles").fetchone() == ("player",)
+
+
+def test_units_are_queryable(tmp_path):
+    from test_history import sample
+    from history import open_db, save
+
+    with open_db(tmp_path / "history") as db:
+        save(db, "p", sample(), "watch")
+        assert db.execute(
+            "select units from personal where metric='survival_seconds'"
+        ).fetchone() == ("seconds",)
+        assert db.execute(
+            "select units from personal where metric='ranked_points_delta'"
+        ).fetchone() == ("points",)
