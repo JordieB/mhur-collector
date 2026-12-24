@@ -80,6 +80,7 @@ class Queue:
 
     def seal(self, profile, data, source):
         history.validate(profile, data, source)
+        history.preflight(self.db, profile, data)
         blob = encoded([profile, data, source])
         ordinary(self.root, True)
         used = sum(ordinary(path).st_size for path in self.root.iterdir())
@@ -93,7 +94,7 @@ class Queue:
             os.fsync(f.fileno())
         return transition(path, ".sealed")
 
-    def retry(self):
+    def retry(self, selected=None):
         ordinary(self.root, True)
         failed = False
         saved = None
@@ -119,6 +120,9 @@ class Queue:
                 raise ValueError("incomplete pending record")
             profile, data, source = json.loads(blob)
             history.validate(profile, data, source)
+            if selected is not None and profile != selected:
+                print("Other profile pending. Use retry with its alias.", file=sys.stderr)
+                continue
             if path.suffix != ".done":
                 active = transition(path, ".processing")
                 try:
@@ -143,7 +147,7 @@ class Queue:
 
     def submit(self, profile, data, source):
         self.seal(profile, data, source)
-        return self.retry()
+        return self.retry(profile)
 
     def check_space(self):
         ordinary(self.root, True)

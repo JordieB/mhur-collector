@@ -73,3 +73,10 @@ INSERT_INTO_MATCHES = """insert into matches (
 )
 values (?, ?, ?, ?, 'final_packet_utc_ns', ?, 1, ?) returning id
 """
+
+CHECK_PROFILE = """select
+    profile,
+    proof
+from profiles
+where profile = ? or proof = ?
+"""

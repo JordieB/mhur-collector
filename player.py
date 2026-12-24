@@ -66,7 +66,7 @@ def query(path, args):
     return result
 
 
-def execute(args, lock, doctor):
+def operate(args, lock, doctor):
     require(re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile), "local alias")
     home = args.local / "mhur-history"
     require(
@@ -89,7 +89,9 @@ def execute(args, lock, doctor):
         handle.seek(0)
         lock(handle)
         queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
-        queue.retry()
+        queue.retry(args.profile)
+        if args.command != "retry":
+            queue.check_space()
         if args.command == "watch":
             require(doctor(), "unsupported installation")
             try:
@@ -101,3 +103,19 @@ def execute(args, lock, doctor):
         else:
             print("Pending results recovered.")
     return 0
+
+
+def execute(args, lock, doctor):
+    import sys
+
+    try:
+        return operate(args, lock, doctor)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        print(
+            "Operation paused; possible gap.",
+            type(exc).__name__,
+            "Check profile conflicts, pending limits (reserve 1024 bytes), and free local space.",
+            "Use retry with the original profile after repairs.",
+            file=sys.stderr,
+        )
+        return 3

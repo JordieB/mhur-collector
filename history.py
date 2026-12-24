@@ -189,3 +189,12 @@ def summarize(games, expected):
         coverage=resolved / eligible if eligible else None,
         unlinked=unlinked,
     )
+
+
+def preflight(db, profile, data):
+    proof = data["link"]
+    for alias, bound in db.execute(queries.CHECK_PROFILE, (profile, proof)):
+        require(
+            alias == profile and (proof is None or bound in (None, proof)),
+            "contradictory contributor",
+        )

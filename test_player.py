@@ -94,3 +94,26 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch):
     assert launch.run(["retry", *args]) == 0
     assert not list(folder.iterdir())
     assert invoke(tmp_path, "summary")["summary"]["completed"] == 1
+
+
+def test_profile_error_is_local(tmp_path, capsys):
+    import launch
+
+    raw, side = session(tmp_path)
+    args = [
+        "import-history",
+        str(raw),
+        "--ownership",
+        str(side),
+        "--closed",
+        "--local",
+        str(tmp_path),
+        "--profile",
+    ]
+    assert launch.run([*args, "a"]) == 0
+    assert launch.run([*args, "b"]) == 3
+    assert launch.run([*args, "a"]) == 0
+    assert not list((tmp_path / "mhur-history" / "pending").iterdir())
+    assert "profile" in capsys.readouterr().err
+    assert launch.run([*args, "a", "--pending-bytes", "10"]) == 3
+    assert "pending" in capsys.readouterr().err
