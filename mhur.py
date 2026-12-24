@@ -100,8 +100,13 @@ def main(argv=None):
     replay.add_argument(
         "--recover", action="store_true", help="Build a separate journal from raw and compare."
     )
+    import player
+
+    player.register(sub)
     args = cli.parse_args(argv)
     try:
+        if getattr(args, "player", False):
+            return player.execute(args, operation_lock, doctor)
         if args.command == "doctor":
             return 0 if doctor() else 3
         if args.command == "stop":

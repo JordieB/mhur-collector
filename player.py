@@ -3,6 +3,13 @@
 from contextlib import closing
 from pathlib import Path
 import os
+import json
+import re
+import time
+import imports
+import outbox
+import retention
+import watch
 import sqlite3
 
 import history
@@ -57,3 +64,40 @@ def query(path, args):
         until_ns=args.until_ns,
     )
     return result
+
+
+def execute(args, lock, doctor):
+    require(re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile), "local alias")
+    home = args.local / "mhur-history"
+    require(
+        not str(home).startswith("\\\\") and not str(home.resolve()).startswith("\\\\"),
+        "local only",
+    )
+    require(not home.resolve().is_relative_to(retention.ROOT.resolve()), "archive protected")
+    path = home / "history.sqlite"
+    if args.command in ("history", "detail", "summary"):
+        require(path.is_file(), "no history")
+        outbox.prepare(home)
+        print(json.dumps(query(path, args), allow_nan=False))
+        return 0
+    require(
+        0 < args.pending_seconds <= 2592000 and 0 < args.pending_bytes <= 256000000,
+        "pending limits",
+    )
+    outbox.prepare(home)
+    with (home / "writer.lock").open("a+b") as handle, closing(history.open_db(path)) as db:
+        handle.seek(0)
+        lock(handle)
+        queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
+        queue.retry()
+        if args.command == "watch":
+            require(doctor(), "unsupported installation")
+            try:
+                watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None)
+            except KeyboardInterrupt:
+                print("Watch stopped. Pending work retries at next startup.")
+        elif args.command == "import-history":
+            print(json.dumps(imports.replay(args.source, args.ownership, args.profile, queue)))
+        else:
+            print("Pending results recovered.")
+    return 0
