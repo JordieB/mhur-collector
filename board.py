@@ -3,6 +3,7 @@
 from hashlib import sha256
 
 from framing import require, u
+from leaderboard import locate
 
 
 def contributor(x, n, p, q, z):
@@ -53,3 +54,39 @@ def contributor(x, n, p, q, z):
                 require(profiles[i + 1][0] == tail + 701, "profile spacing")
     require(len(found) == 1, "unlinked profile")
     return sha256(found[0].to_bytes(19, "little")).hexdigest(), slots[found[0]]
+
+
+UNKNOWN = ("unknown", None)
+
+
+def read(parts, x, n, p, rank, q, rating):
+    unknown = [UNKNOWN] * 4
+    size = 185 + 224 * 8
+    start = p - size
+    try:
+        link, slot = contributor(x, n, p, q, start)
+    except ValueError:
+        return None, unknown
+    try:
+        offset, rows = locate(u(x, start, size), size, 8, len(rank))
+        require(offset == 0 and len(rows) == 8, "unsupported board")
+    except ValueError:
+        return link, unknown
+    personal = {key: value for key, value, _ in rating}
+    outcomes = []
+    for index, (ref, score) in enumerate(rows[-1]):
+        # Zero and a repeated score with a different reference lack presence proof.
+        previous, prior_score = rows[-2][index]
+        metric = personal.get((1, 5)[index]) if index < 2 else None
+        if (
+            not score
+            or score > 0x7FFFFFFF
+            or (score == prior_score and ref != previous)
+            or (metric is not None and (score < metric or (ref == slot and score != metric)))
+        ):
+            outcomes.append(UNKNOWN)
+        elif ref == slot:
+            outcomes.append(("own", score))
+        else:
+            outcomes.append(("other", None))
+    return link, outcomes

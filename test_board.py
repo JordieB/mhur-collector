@@ -18,7 +18,7 @@ def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3):
         pos = tail + 701
     word = put(word, tail + 305, 32, 33)
     start = tail + 337 + 33 * 8
-    rows = [[(i, i + 1)] * 4 for i in range(3)] + [list(zip(winners, scores))]
+    rows = [[(i, i + 1)] * 4 for i in range(7)] + [list(zip(winners, scores))]
     personal, bits = body()
     personal_count = personal & 65535
     board, size = encode(rows, 0, personal_count)
@@ -54,9 +54,29 @@ def test_linked_profile():
     import pytest
 
     parts, x, n, p, rank, q, rating = pair(message())
-    z = p - 185 - 224 * 4
+    z = p - 185 - 224 * 8
     link, slot = board.contributor(x, n, p, q, z)
     assert slot == 3 and len(link) == 64
     for offset in (58, 74, 75, 107, 75 + 216, 75 + 216 + 32 + 16, z - 296, q - 32 - 8 * 217):
         with pytest.raises(ValueError):
             board.contributor(x ^ (1 << offset), n, p, q, z)
+
+
+def test_intrinsic_cards():
+    import board
+
+    def read(data):
+        return board.read(*pair(data))
+
+    x, n = message()
+    link, cards = read((x, n))
+    assert len(link) == 64
+    assert cards == [("own", 123), ("own", 4), ("other", None), ("other", None)]
+    assert read(message((1, 2, 4, 5)))[1] == [("other", None)] * 4
+    assert read(message(scores=(0, 4, 1, 1)))[1][0] == ("unknown", None)
+    assert read(message(scores=(123, 9, 1, 1)))[1][1] == ("unknown", None)
+    assert read(message(owner=2))[0] != link
+    p = pair((x, n))[3]
+    start = p - 185 - 224 * 8
+    for pos in (start, start + 16, start + 39, start + 192, p - 153, p - 137, 75):
+        assert read((x ^ (1 << pos), n))[1] == [("unknown", None)] * 4
