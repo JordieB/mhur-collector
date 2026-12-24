@@ -45,7 +45,7 @@ def test_scoped_pipe(tmp_path, monkeypatch, windows_process_flag):
             raise AssertionError("unscoped launch")
 
 
-def test_idle_rotate_and_resume(tmp_path, monkeypatch):
+def test_idle_rotate_and_resume(tmp_path, monkeypatch, capsys):
     from contextlib import closing
     import history
     import outbox
@@ -90,6 +90,7 @@ def test_idle_rotate_and_resume(tmp_path, monkeypatch):
     with closing(history.open_db(home / "history.sqlite")) as db:
         queue = outbox.Queue(home, db)
         watch.follow("player", queue, lambda _: next(ticks, False) is not False)
+        assert capsys.readouterr().out.count("Match result saved") == 2
         assert db.execute("select count(*) from matches").fetchone() == (2,)
         assert events == [
             ("started", 1, {12345: 1}),
@@ -124,14 +125,20 @@ def test_status_transitions(monkeypatch, capsys):
     monkeypatch.setattr(watch, "monotonic", lambda: next(seconds), raising=False)
     watch.follow("player", Mock(), lambda delay: polls.append(delay) is None)
     assert polls == [1, 1, "start", 1, "start", 1, "start", 1, "start", 1, 1, 1, "start"]
-    assert [line.split(".")[0] for line in capsys.readouterr().out.splitlines()] == [
-        "Idle",
-        "Watching owned game UDP",
-        "Gap: ownership changed",
-        "Watching owned game UDP",
-        "Gap: ownership changed",
-        "Watching owned game UDP",
-        "Gap: scope lost",
-        "Idle",
-        "Watching owned game UDP",
+    import re
+
+    lines = capsys.readouterr().out.splitlines()
+    assert all(re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (INFO|WARNING) ", line) for line in lines)
+    assert [line.split()[2:4] for line in lines] == [
+        ["INFO", "Waiting"],
+        ["INFO", "Tracking"],
+        ["WARNING", "Some"],
+        ["INFO", "Tracking"],
+        ["WARNING", "Some"],
+        ["INFO", "Tracking"],
+        ["WARNING", "Some"],
+        ["INFO", "Waiting"],
+        ["INFO", "Tracking"],
     ]
+    assert "Ctrl+C" in lines[1] and "resumed" in lines[3]
+    assert "ownership" not in " ".join(lines)

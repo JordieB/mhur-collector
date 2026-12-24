@@ -6,6 +6,7 @@ import subprocess
 import threading
 from time import monotonic, time_ns
 import datetime as dt
+import watchlog
 
 from owned import Scope
 from occurrence import Stream
@@ -136,15 +137,16 @@ def epoch(meta, ports, feed, wait, emit):
 
 
 def follow(profile, queue, wait):
-    def emit(match):
-        game = queue.submit(profile, match, "watch")
-        print(
-            "Recorded or reconciled match",
-            game,
-            "linked" if match["link"] else "unlinked",
-            flush=True,
-        )
+    last_game = None
 
+    def emit(match):
+        nonlocal last_game
+        game = queue.submit(profile, match, "watch")
+        if game is None or game != last_game:
+            watchlog.show("Match result saved or updated.")
+        last_game = game
+
+    started = False
     status = None
     last_gap = None
     warned_at = 0
@@ -153,21 +155,23 @@ def follow(profile, queue, wait):
             meta, ports = snapshot(None)
         except ValueError, OSError, subprocess.SubprocessError, KeyError:
             if status != "idle":
-                print("Idle. Waiting for verified ownership.", flush=True)
+                watchlog.show("Waiting for the game to connect. Press Ctrl+C to stop.")
                 status = "idle"
                 last_gap = None
         else:
             queue.check_space()
             with Feed(meta, ports) as feed:
                 if status != "watching":
-                    print("Watching owned game UDP. Ctrl+C to stop.", flush=True)
+                    action = "resumed" if started else "started"
+                    watchlog.show(f"Tracking {action}. Press Ctrl+C to stop.")
+                    started = True
                     status = "watching"
                 reason = epoch(meta, ports, feed, wait, emit)
             if reason == "stopped":
                 break
             now = monotonic()
             if reason != last_gap or now - warned_at >= 30:
-                print("Gap:", reason, flush=True)
+                watchlog.show("Some results may be missed. Reconnecting automatically.", "WARNING")
                 status = "gap"
                 last_gap = reason
                 warned_at = now
