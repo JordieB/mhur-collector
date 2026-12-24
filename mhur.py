@@ -57,3 +57,61 @@ def operate(args):
     from match_export import replay
 
     return replay(source, side, recover)
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    sub = cli.add_subparsers(dest="command", required=True)
+    sub.add_parser("doctor", help="Check installed files offline. No game or device access.")
+    start = sub.add_parser(
+        "start", allow_abbrev=False, help="Save private Wi-Fi traffic for up to 30 minutes."
+    )
+    start.add_argument(
+        "--accept-private-raw",
+        action="store_true",
+        required=True,
+        help="Allow full unfiltered device capture including unrelated private traffic.",
+    )
+    sub.add_parser("stop", help="Confirm match ended, stop and export.").add_argument("session")
+    replay = sub.add_parser("replay", allow_abbrev=False, help="Export a closed local recording.")
+    replay.add_argument("source", type=Path, help="Device PCAPNG or scoped journal directory.")
+    replay.add_argument(
+        "--ownership",
+        type=Path,
+        help="Matching ownership log. Defaults to adjacent ownership.jsonl.",
+    )
+    replay.add_argument(
+        "--closed",
+        action="store_true",
+        required=True,
+        help="Confirm capture ended and inputs belong to this same trusted session.",
+    )
+    replay.add_argument(
+        "--recover", action="store_true", help="Build a separate journal from raw and compare."
+    )
+    args = cli.parse_args(argv)
+    try:
+        if args.command == "doctor":
+            return 0 if doctor() else 3
+        if args.command == "stop":
+            return stop(args.session)
+        import msvcrt
+
+        r.ROOT.mkdir(parents=True, exist_ok=True)
+        with (r.ROOT / ".operation").open("a+b") as lock:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            return operate(args)
+    except Exception as exc:
+        print(
+            "Operation failed.",
+            type(exc).__name__,
+            "Check active session, inputs and storage.",
+            "Keep the originals for offline recovery.",
+            file=sys.stderr,
+        )
+        return 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
