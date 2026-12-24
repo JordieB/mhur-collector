@@ -130,3 +130,60 @@ def validate(profile, data, source):
             require(type(score) is int and 0 <= score <= 0xFFFFFFFF, "own score")
         else:
             require(score is None, "unexpected score")
+
+
+def report(db, profile, since=0, until=2**63 - 1, category=None):
+    require(category is None or category in CATEGORIES, "category")
+    require(0 <= since < until <= 2**63 - 1, "time range")
+    games = []
+    with db:
+        db.execute("begin")
+        for game, ns, quality in db.execute(
+            """select id, occurred, quality from matches
+               where profile=? and occurred>=? and occurred<? order by occurred,id""",
+            (profile, since, until),
+        ):
+            fields = {
+                name: dict(value=value, reason=reason)
+                for name, value, reason in db.execute(
+                    "select metric,amount,reason from fields where game=?", (game,)
+                )
+            }
+            outcomes = {
+                key: (state, score)
+                for key, state, score in db.execute(
+                    "select category,outcome,score from cards where game=?", (game,)
+                )
+                if category is None or key == category
+            }
+            games.append(dict(id=game, ns=ns, quality=quality, fields=fields, cards=outcomes))
+    return dict(history=games, summary=summarize(games, 1 if category else 4))
+
+
+def summarize(games, expected):
+    yes = no = cards = unlinked = eligible = 0
+    for game in games:
+        unlinked += game["quality"] == "unlinked"
+        states = [state for state, _ in game["cards"].values()]
+        if game["quality"] == "unlinked" and not game["fields"].get("place", {}).get("value"):
+            continue
+        eligible += 1
+        if "own" in states:
+            yes += 1
+            cards += states.count("own")
+        elif len(states) == expected and "unknown" not in states:
+            no += 1
+    resolved = yes + no
+    return dict(
+        completed=len(games),
+        eligible=eligible,
+        unknown_eligibility=len(games) - eligible,
+        positive=yes,
+        negative=no,
+        unknown=eligible - resolved,
+        cards=cards,
+        resolved=resolved,
+        rate=yes / resolved if resolved else None,
+        coverage=resolved / eligible if eligible else None,
+        unlinked=unlinked,
+    )
