@@ -2,7 +2,6 @@
 
 import os
 import stat
-import sqlite3
 import sys
 import time
 import json
@@ -68,10 +67,6 @@ def validate_reader(path):
             ordinary(sidecar)
         except FileNotFoundError:
             continue
-    # Even mode=ro can create shared memory for a WAL database.
-    with path.open("rb") as stream:
-        if 2 in stream.read(20)[18:20]:
-            raise sqlite3.DatabaseError("unsupported WAL database")
 
 
 def prepare(home):

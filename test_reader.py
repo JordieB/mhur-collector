@@ -88,3 +88,19 @@ def test_no_links(tmp_path, suffix):
     else:
         (home / "second").hardlink_to(path)
     assert "storage" in failure(tmp_path, "history")
+
+
+def test_active_and_closed_wal(tmp_path):
+    example(tmp_path)
+    home = tmp_path / "mhur-history"
+    path = home / "history.sqlite"
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("pragma journal_mode=wal").fetchone() == ("wal",)
+        db.execute("update matches set occurred = occurred + 100")
+        db.commit()
+        expected = db.execute("select occurred from matches where id = 1").fetchone()[0]
+        db.execute("update matches set occurred = occurred + 100")
+        assert invoke(tmp_path, "detail", "1")["ns"] == expected
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    assert invoke(tmp_path, "detail", "1")["ns"] == expected
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before

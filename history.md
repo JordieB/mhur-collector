@@ -60,6 +60,10 @@ python -I -S -B launch.py retry --profile p1
 
 Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `retry`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
 
+A missing database means the reader could not find the file. Use the same Windows account as the watcher and pass the same `--local` parent if you set one. In PowerShell, check the default location privately with `Test-Path -LiteralPath "$env:LOCALAPPDATA\mhur-history\history.sqlite" -PathType Leaf`. If it returns `False`, check where you ran the watcher or import before starting another database.
+
+Readers show committed matches even during collection. They skip the queue and writer lock. SQLite manages its own locks and can create coordination files for databases in WAL mode. If the database is busy, wait for the current transaction to finish. For an unreadable database, check access and the collector version. Keep the database and its companion files together.
+
 If history is empty, check the selected profile, time bounds, scope gaps and decoder abstentions. A process exit alone cannot prove completion. Leave unexpected files, storage links and invalid pending records alone for inspection. Verify the current local account before resuming after a contributor conflict.
 
 Synthetic and mock checks cover the local workflow. Windows operation, unopened real sessions and unseen card attribution still need independent verification.
