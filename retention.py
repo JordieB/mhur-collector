@@ -142,3 +142,52 @@ def finalize(root, out):
     tmp = root / ("summary-" + uuid.uuid4().hex + ".part")
     publish(tmp, data)
     os.replace(tmp, path)
+
+
+def commit(root, head, rows, spans=None):
+    first, last = rows[0][1], rows[-1][1]
+    stem = f"{first['frame']:09d}-{last['frame']:09d}"
+    if spans is None:
+        spans = boundaries(root)
+    lo, hi = first["frame"], last["frame"]
+    check(all(entry["frame"] == lo + i for i, (_, entry) in enumerate(rows)), "noncontiguous batch")
+    check(
+        all(hi < a or lo > b or (a, b) == (lo, hi) for a, b in spans.items()),
+        "overlapping publication",
+    )
+    raw = head + b"".join(r for r, _ in rows)
+    journal = b"".join(encoded(entry) for _, entry in rows)
+    cp: dict = dict(
+        first=first["frame"],
+        last=last["frame"],
+        count=len(rows),
+        start_ns=first["ns"],
+        end_ns=last["ns"],
+        pcapng=digest(raw),
+        jsonl=digest(journal),
+    )
+    checkpoint = root / (stem + ".checkpoint")
+    if checkpoint.exists():
+        check(checkpoint.read_bytes() == encoded(cp), "checkpoint disagrees with source")
+        if all(
+            (root / (stem + "." + ext)).exists()
+            and digest((root / (stem + "." + ext)).read_bytes()) == cp[ext]
+            for ext in ("pcapng", "jsonl")
+        ):
+            return cp
+    # Independent sinks. Always attempt both before reporting a storage failure.
+    faults = []
+    for ext, blob in ((".pcapng", raw), (".jsonl", journal)):
+        try:
+            publish(root / (stem + ext), blob)
+        except (OSError, ValueError) as e:
+            faults.append(ext + " " + type(e).__name__)
+    if len(faults) == 2:
+        raise ValueError("both independent sinks failed")
+    publish(checkpoint, encoded(cp))
+    spans[lo] = hi
+    if faults:
+        event(root, status="degraded", first=cp["first"], last=cp["last"], faults=faults)
+        cp["faults"] = faults
+
+    return cp
