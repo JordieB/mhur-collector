@@ -178,3 +178,56 @@ def store(raw, scope, root, advance=None):
         root, status="projection only, completeness unknown", **stats, ownership_gaps=scope.gaps
     )
     return stats
+
+
+def journal(root, scope, proof=None):
+    ident = json.loads((root / "identity.json").read_bytes())
+    check(
+        tuple(ident["game"]) == scope.identity and ident["first"] == scope.times[0],
+        "wrong ownership log",
+    )
+    if proof is None:
+        proof = {}
+    version = ident.get("continuity")
+    dense = version == "truncated_before_v2"
+    proof.update(
+        valid=version in (None, "truncated_before_v1", "truncated_before_v2"),
+        unmarked=False,
+        summary=None,
+    )
+    prev = num = 0
+    checkpoints = []
+    for path in sorted(root.glob("*.checkpoint")):
+        cp = json.loads(path.read_bytes())
+        checkpoints.append(cp)
+        data = path.with_suffix(".jsonl").read_bytes()
+        check(
+            r.digest(data) == cp["jsonl"] and cp["first"] == num + 1, "journal gap or hash mismatch"
+        )
+        marked = False
+        for line in data.splitlines():
+            entry = json.loads(line)
+            num += 1
+            check(entry["frame"] == num and entry["raw_frame"] > prev, "journal order")
+            if "truncated_before" in entry:
+                n = entry["truncated_before"]
+                check(type(n) is int and 0 <= n < entry["raw_frame"] - prev, "invalid barrier")
+                if n == 0 and not dense:
+                    proof["valid"] = False
+                marked = True
+            elif dense:
+                proof["valid"] = False
+            prev = entry["raw_frame"]
+            yield entry
+        if not marked:
+            proof["unmarked"] = True
+        check(cp["last"] == num and num + 1 - cp["first"] == cp["count"], "checkpoint count")
+    check(num > 0, "no journal rows")
+    if (root / "summary.json").exists():
+        summary = json.loads((root / "summary.json").read_bytes())
+        proof["summary"] = summary
+        check(
+            summary["checkpoint_digest"] == r.digest(r.encoded(checkpoints))
+            and summary["persisted"] == num,
+            "incomplete journal, retry projection",
+        )
