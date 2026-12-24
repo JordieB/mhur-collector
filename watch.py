@@ -4,6 +4,11 @@ from collections import deque
 import struct
 import subprocess
 import threading
+from time import time_ns
+import datetime as dt
+
+from owned import Scope
+from occurrence import Stream
 
 import durable_capture as adapter
 from framing import require
@@ -77,3 +82,74 @@ class Feed:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def snapshot(meta):
+    meta = meta or adapter.identity()
+    ports, _ = adapter.scope(meta)
+    require(ports, "no exclusive UDP sockets")
+    return meta, ports
+
+
+def epoch(meta, ports, feed, wait, emit):
+    stream = Stream()
+    scope = Scope()
+    pending = deque()
+    print("Watching owned game UDP. Ctrl+C to stop.", flush=True)
+    while True:
+        stamp = time_ns()
+        scope.add(
+            dict(
+                pid=meta["pid"],
+                started=meta["started"],
+                local=meta["ip"],
+                udp=list(ports.items()),
+                utc=dt.datetime.fromtimestamp(stamp / 1e9, dt.UTC).isoformat(),
+            )
+        )
+        if scope.gaps:
+            return "ownership gap"
+        pending.extend(feed.take())
+        require(len(pending) <= 8192, "ownership backlog")
+        while pending and pending[0][0] <= scope.times[-1]:
+            ns, frame = pending.popleft()
+            info = scope.flow(ns, frame)
+            if not info:
+                stream.reset()
+                continue
+            key, inbound, end = info
+            if inbound:
+                for match in stream.push(key, ns, frame[42:end]):
+                    emit(match)
+        if feed.finished.is_set():
+            return "adapter rotation or interruption"
+        del scope.times[:-32]
+        del scope.ports[:-32]
+        if not wait(0.25):
+            return "stopped"
+        try:
+            fresh = snapshot(meta)
+        except ValueError, OSError, subprocess.SubprocessError, KeyError:
+            return "scope lost"
+        if fresh != (meta, ports):
+            return "ownership changed"
+
+
+def follow(profile, queue, wait):
+    def emit(match):
+        queue.submit(profile, match, "watch")
+        print("Saved completed result", "linked" if match["link"] else "unlinked", flush=True)
+
+    while True:
+        try:
+            meta, ports = snapshot(None)
+        except ValueError, OSError, subprocess.SubprocessError, KeyError:
+            print("Idle. Waiting for verified ownership.", flush=True)
+        else:
+            with Feed(meta, ports) as feed:
+                reason = epoch(meta, ports, feed, wait, emit)
+            if reason == "stopped":
+                break
+            print("Gap:", reason, flush=True)
+        if not wait(1):
+            break
