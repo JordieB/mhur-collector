@@ -247,6 +247,95 @@ def audit(root):
     )
 
 
+def _ingest(src, root, identity, live):
+    publish(root / "identity.json", encoded(identity))
+    spans = boundaries(root)
+    # Revalidate every prior batch against the verified source at its actual
+    # boundary. A short last batch is sealed, never extended on restart.
+    previous_end = max(spans.values(), default=0)
+    local = ipaddress.IPv4Address(identity["local"]).packed
+    pending = []
+    chunks = []
+    gaps = []
+    number = 0
+    size = 0
+    source_bytes = 0
+    last = time.monotonic()
+
+    def flush():
+        nonlocal last, size
+        if pending:
+            chunks.append(commit(root, head, pending, spans))
+            pending.clear()
+            last = time.monotonic()
+            size = 0
+
+    try:
+        head, scale = header(src)
+        source_bytes = len(head)
+        while True:
+            try:
+                item = block(src)
+            except (ValueError, OSError) as e:
+                gaps.append(
+                    dict(
+                        after_frame=number,
+                        reason=str(e) if isinstance(e, ValueError) else "read interrupted",
+                        lost_count=None,
+                    )
+                )
+                break
+            if not item:
+                break
+            kind, raw = item
+            source_bytes += len(raw)
+            if kind == 5:
+                continue  # statistics, never evidence of zero loss
+            if kind != 6:
+                gaps.append(dict(after_frame=number, reason="unsupported block", lost_count=None))
+                break
+            number += 1
+            try:
+                entry = record(raw, number, scale, local)
+            except ValueError as e:
+                flush()
+                gaps.append(dict(frame=number, reason=str(e), lost_count=1))
+                continue
+            if number in spans and pending:
+                flush()
+            pending.append((raw, entry))
+            size += len(raw)
+            existing_end = spans.get(pending[0][1]["frame"])
+            if existing_end is not None:
+                if number == existing_end:
+                    flush()
+            elif size >= MAX or len(pending) >= 256 or (live and time.monotonic() - last >= 1):
+                flush()
+        if number < previous_end:
+            # A shorter interrupted retry must never republish a committed prefix.
+            event(root, status="interrupted", records_seen=number, prior_end=previous_end)
+            return dict(
+                status="partial",
+                records_seen=number,
+                persisted=sum(x["count"] for x in chunks),
+                gaps=gaps or [dict(reason="retry shorter than prior range")],
+            )
+        flush()
+        return _finish_ingest(root, chunks, gaps, number, source_bytes, live)
+    except BaseException as exc:
+        try:
+            event(
+                root,
+                status="interrupted",
+                after_committed=sum(x["count"] for x in chunks),
+                error=type(exc).__name__,
+                uncommitted=len(pending),
+            )
+        except OSError:
+            pass
+        raise
+
+
 def _finish_ingest(root, chunks, gaps, number, source_bytes, live):
     if not chunks:
         gaps.append(dict(reason="no packets"))
