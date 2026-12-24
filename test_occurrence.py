@@ -55,6 +55,7 @@ def test_completion_boundary():
 
 def test_overlap_key():
     from occurrence import Stream
+
     def key(epoch):
         stream = Stream()
         a, b = packets()

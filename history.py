@@ -9,6 +9,7 @@ import re
 from collector import FIELDS
 from framing import require
 import migrations
+import statements as queries
 
 
 def open_db(path):
@@ -34,8 +35,7 @@ def identify(db, profile, data, now):
         require(row.rowcount == 1, "contributor proof changed")
     # A sequence wraps. Collapse only nearby retries within the same socket epoch.
     hits = db.execute(
-        """select id, profile from matches
-           where stream=? and occurred between ? and ?""",
+        queries.NEARBY,
         (stream, ns - 8_000_000_000, ns + 8_000_000_000),
     ).fetchall()
     if hits:
@@ -71,7 +71,7 @@ CATEGORIES = ("damage", "kos", "recovered", "rescued")
 
 
 def merge(db, game, data):
-    old_values = dict(db.execute("select metric,amount from fields where game=?", (game,)))
+    old_values = dict(db.execute(queries.GET_FIELDS, (game,)))
     for key in FIELDS:
         value = data["values"][key]
         if old_values.get(key) is not None:
@@ -84,10 +84,7 @@ def merge(db, game, data):
             (game, key, value, reason),
         )
     existing = {
-        key: (outcome, score)
-        for key, outcome, score in db.execute(
-            "select category,outcome,score from cards where game=?", (game,)
-        )
+        key: (outcome, score) for key, outcome, score in db.execute(queries.GET_CARDS, (game,))
     }
     for category, (state, score) in zip(CATEGORIES, data["cards"], strict=True):
         if category in existing and existing[category][0] != "unknown":
@@ -139,21 +136,16 @@ def report(db, profile, since=0, until=2**63 - 1, category=None):
     with db:
         db.execute("begin")
         for game, ns, quality in db.execute(
-            """select id, occurred, quality from matches
-               where profile=? and occurred>=? and occurred<? order by occurred,id""",
+            queries.GET_MATCHES,
             (profile, since, until),
         ):
             fields = {
                 name: dict(value=value, reason=reason)
-                for name, value, reason in db.execute(
-                    "select metric,amount,reason from fields where game=?", (game,)
-                )
+                for name, value, reason in db.execute(queries.DETAIL, (game,))
             }
             outcomes = {
                 key: (state, score)
-                for key, state, score in db.execute(
-                    "select category,outcome,score from cards where game=?", (game,)
-                )
+                for key, state, score in db.execute(queries.GET_CARDS, (game,))
                 if category is None or key == category
             }
             games.append(dict(id=game, ns=ns, quality=quality, fields=fields, cards=outcomes))
