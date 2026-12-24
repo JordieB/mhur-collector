@@ -42,3 +42,55 @@ def test_away_from_sources(tmp_path):
     row = invoke(tmp_path, "detail", str(key))
     assert row["cards"]["kos"] == ["own", 4]
     assert not list((tmp_path / "mhur-history" / "pending").iterdir())
+
+
+def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch):
+    import launch
+    import mhur
+    import watch
+    import history
+    import threading
+    from test_import import session
+    from owned import Scope
+
+    raw, side = session(tmp_path)
+    t0, t1 = Scope.read(side).times
+
+    class Source:
+        finished = threading.Event()
+
+        def __init__(self, *args):
+            self.source = raw.open("rb")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.source.close()
+
+        def take(self):
+            return [] if self.source.tell() else list(watch.frames(self.source))
+
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "Feed", Source)
+    monkeypatch.setattr(
+        watch, "snapshot", lambda meta: (dict(pid=1, started=1, ip="192.0.2.1"), {12345: 1})
+    )
+    stamps = iter([t0, t1])
+    monkeypatch.setattr(watch, "time_ns", lambda: next(stamps))
+    args = ["--profile", "p", "--local", str(tmp_path)]
+
+    def fail(*args):
+        raise OSError("simulated write fault")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(history, "save", fail)
+        assert launch.run(["watch", "--accept-owned-udp", *args]) == 3
+    folder = tmp_path / "mhur-history" / "pending"
+    assert len(list(folder.glob("*.failed"))) == 1
+    assert invoke(tmp_path, "summary")["summary"]["completed"] == 0
+    raw.unlink()
+    side.unlink()
+    assert launch.run(["retry", *args]) == 0
+    assert not list(folder.iterdir())
+    assert invoke(tmp_path, "summary")["summary"]["completed"] == 1
