@@ -7,7 +7,7 @@ import sys
 from test_import import session
 
 
-def invoke(root, *commands):
+def output(root, *commands):
     result = subprocess.run(
         [
             sys.executable,
@@ -26,7 +26,13 @@ def invoke(root, *commands):
         timeout=8,
     )
     assert result.returncode == 0, result.stderr
-    return result.stdout if "--text" in commands else json.loads(result.stdout)
+    return result.stdout
+
+
+def invoke(root, *commands):
+    result = json.loads(output(root, *commands))
+    assert isinstance(result, dict)
+    return result
 
 
 def test_away_from_sources(tmp_path):
@@ -125,7 +131,7 @@ def test_human_view(tmp_path):
     example(tmp_path)
 
     def read(*args):
-        return invoke(tmp_path, *args, "--text")
+        return output(tmp_path, *args, "--text")
 
     view = read("summary", "--from-utc", "2026-01-01T00:00:00Z")
     assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view and "2026-01-01" in view

@@ -102,6 +102,7 @@ def test_rating_missing_reasons(tmp_path):
 
     args = list(pair(message()))
     _, x, n, p, rank, q, rating = args
+    assert isinstance(q, int) and isinstance(rating, list)
     row = q + 96 * [r[0] for r in rating].index(10)
     altered = put(put(x, row, 32, 32), row + 32, 32, 0xC0800000)
     data = completion(args[0], altered, n)
