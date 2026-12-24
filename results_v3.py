@@ -168,3 +168,76 @@ def decide(hits):
             values=dict.fromkeys(old.FIELDS),
             reasons=dict.fromkeys(old.FIELDS, str(exc)),
         )
+
+
+def report(hits, stats, scope):
+    # Never choose a winner between multiple results. Distinct sockets
+    # can be reviewed separately, repeated hits on one socket stay ambiguous.
+    out = dict(
+        stats,
+        candidates=len(hits),
+        ownership_gaps=scope.gaps,
+        coverage_ns=[scope.times[0], scope.times[-1]],
+        completeness="unknown",
+        result=decide(hits),
+    )
+    if len(hits) > 1:
+        buckets = collections.defaultdict(list)
+        for hit in hits:
+            buckets[hit[0][:3]].append(hit)
+        out["separate_sockets"] = [decide(batch) for batch in buckets.values()]
+    return out
+
+
+def continuity(root, proof, stats):
+    """A summary can veto recovery. It cannot certify an unmarked interruption."""
+    require(proof["valid"], "inconsistent journal format")
+    summary = proof["summary"]
+    if summary is None:
+        require(not proof["unmarked"], "missing projection summary and barrier evidence")
+        stats["gap"] = "missing projection summary"
+        return
+    require(
+        summary["status"] == "partial"
+        and summary["scope"] == "owned UDP projection only"
+        and summary["records_seen"] == stats["owned"]
+        and isinstance(summary["gaps"], list),
+        "invalid projection summary",
+    )
+    total = 0
+    for gap in summary["gaps"]:
+        if gap["reason"] == "truncated raw records":
+            require(
+                not total
+                and gap.get("barriers") is True
+                and type(gap["count"]) is int
+                and gap["count"] > 0
+                and set(gap) == {"reason", "barriers", "count"},
+                "unlocated truncation",
+            )
+            total = gap["count"]
+        else:
+            require(
+                gap in ({"reason": "partial block"}, {"reason": "partial block header"})
+                and stats["gap"] is None,
+                "unknown gap evidence",
+            )
+            stats["gap"] = gap["reason"]
+    require(total >= stats["truncated"], "inconsistent truncation count")
+    if proof["unmarked"] or total != stats["truncated"]:
+        # A completed older clean projection also wrote an independent end event.
+        # A sparse legacy truncation without positions cannot prove continuity.
+        require(not proof["unmarked"] or total == 0, "unmarked checkpoint with gaps")
+        events = [json.loads(p.read_bytes()) for p in root.glob("event-*.json")]
+        matching = [
+            e
+            for e in events
+            if e.get("status") == "projection only, completeness unknown"
+            and e.get("owned") == stats["owned"]
+        ]
+        require(
+            matching
+            and all(e["truncated"] == total and e["gap"] == stats["gap"] for e in matching),
+            "uncorroborated projection summary",
+        )
+    stats["truncated"] = total
