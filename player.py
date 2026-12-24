@@ -89,9 +89,14 @@ def operate(args, lock, doctor):
     if args.command in ("history", "detail", "summary"):
         if not 0 <= args.from_ns < args.until_ns <= 2**63 - 1:
             raise ReadError(
-                "Check the UTC window. Start must precede end within epoch nanoseconds."
+                "Check the UTC window. Start must precede end, within 1970 to April 2262."
             )
-        outbox.validate_reader(path)
+        try:
+            outbox.validate_reader(path)
+        except ValueError:
+            raise ReadError(
+                "Unsafe storage. Check for links or shared files and use a private folder outside Git."
+            ) from None
         result = query(path, args)
         if args.text:
             readout.display(result, args)
@@ -147,10 +152,18 @@ def execute(args, lock, doctor):
                 message = str(exc)
             elif isinstance(exc, FileNotFoundError):
                 message = "Database not found. Use the same account and --local parent as watch."
+            elif isinstance(exc, PermissionError):
+                message = (
+                    "Access denied. Check this account's read permission on the history folder."
+                )
             elif isinstance(exc, sqlite3.Error):
-                message = "SQLite database busy or unreadable. Check access and database format."
+                code = getattr(exc, "sqlite_errorcode", 0)
+                if code & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    message = "SQLite database busy. Wait for the current transaction to finish."
+                else:
+                    message = "SQLite database unreadable. Check access and collector version."
             elif isinstance(exc, (OSError, ValueError, RuntimeError)):
-                message = "Check storage permissions and use an absolute private --local outside Git and the archive without links."
+                message = "Check --local. Use an absolute local folder outside Git and the archive."
             else:
                 raise
             print(message, file=sys.stderr)

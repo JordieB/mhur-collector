@@ -72,7 +72,9 @@ def test_missing_empty_and_invalid(tmp_path):
     assert "alias" in failure(tmp_path, "history", alias="bad.alias")
     assert "UTC" in failure(tmp_path, "summary", "--until-ns", "0")
     path.write_bytes(b"unreadable synthetic file")
-    assert "SQLite" in failure(tmp_path, "history")
+    assert "unreadable" in failure(tmp_path, "history") and "busy" not in failure(
+        tmp_path, "history"
+    )
 
 
 @pytest.mark.parametrize("suffix", ["", "-journal", "-wal", "-shm"])
@@ -87,7 +89,7 @@ def test_no_links(tmp_path, suffix):
         (home / (path.name + suffix)).hardlink_to(control)
     else:
         (home / "second").hardlink_to(path)
-    assert "storage" in failure(tmp_path, "history")
+    assert "link" in failure(tmp_path, "history")
 
 
 def test_active_and_closed_wal(tmp_path):
@@ -104,3 +106,26 @@ def test_active_and_closed_wal(tmp_path):
     before = path.read_bytes(), path.stat().st_mtime_ns
     assert invoke(tmp_path, "detail", "1")["ns"] == expected
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+def test_busy_and_unsafe(tmp_path):
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        db.execute("begin exclusive")
+        assert "busy" in failure(tmp_path, "summary")
+    (tmp_path / ".git").mkdir()
+    assert "Git" in failure(tmp_path, "history")
+
+
+def test_inaccessible_database(tmp_path, monkeypatch, capsys):
+    import launch
+    import outbox
+
+    def denied(path):
+        raise PermissionError("synthetic private text")
+
+    monkeypatch.setattr(outbox, "validate_reader", denied)
+    assert launch.run(["history", "--local", str(tmp_path), "--profile", "p"]) == 3
+    error = capsys.readouterr().err
+    assert "account" in error and "synthetic" not in error
