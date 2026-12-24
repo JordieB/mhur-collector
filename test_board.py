@@ -81,3 +81,15 @@ def test_intrinsic_cards():
     start = p - 185 - 224 * 8
     for pos in (start, start + 16, start + 39, start + 192, p - 153, p - 137, 75):
         assert read((x ^ (1 << pos), n))[1] == [("unknown", None)] * 4
+
+
+def test_missing_kos_check_rank_before_own():
+    import board
+
+    def view(kos):
+        _, x, n, p, _, q, rating = pair(message(scores=(123, kos, 1, 1)))
+        row = q + 96 * [r[0] for r in rating].index(5)
+        return board.evaluate(*pair((put(x, row, 32, 45), n)))[1]
+
+    assert view(4)[1] == ("own", 4)
+    assert view(19) == [("own", 123), ("unknown", None), ("other", None), ("other", None)]

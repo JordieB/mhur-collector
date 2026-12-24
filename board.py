@@ -73,6 +73,12 @@ def evaluate(parts, x, n, p, rank, q, rating):
     except ValueError:
         return link, unknown, False
     personal = {key: value for key, value, _ in rating}
+    # A missing rating metric must not hide a contradicting ranked row.
+    # Use this only to check the award. Never impute a missing personal field.
+    ranked = {key: value for key, value, _ in rank}
+    for metric, key in ((1, 1), (5, 2)):
+        if key in ranked:
+            personal.setdefault(metric, ranked[key])
     outcomes = []
     for index, (ref, score) in enumerate(rows[-1]):
         # Zero and a repeated score with a different reference lack presence proof.
