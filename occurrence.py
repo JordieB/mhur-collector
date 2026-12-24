@@ -53,12 +53,15 @@ class Stream:
         if len(self.pending) >= 128:
             self.reset()
         channels = self.pending.setdefault(flow, {})
+        # Sequence numbers can wrap during an idle period or after a lost finish.
+        # Expire before duplicate comparison, including a byte-identical next start.
+        for channel, (parts, _, _) in list(channels.items()):
+            if not 0 <= ns - parts[0][0] <= 8_000_000_000:
+                del channels[channel]
+                self.note("fragment_timeout")
         packet = (ns, ns / 1e9, payload)
         matches = []
         for channel, parts, x, n in parser.messages([packet], channels, self.note):
-            if not 0 <= ns - parts[0][0] <= 8_000_000_000:
-                self.note("fragment_timeout")
-                continue
             match = completion(parts, x, n, self.note)
             if match:
                 sequence = parts[0][2]

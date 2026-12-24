@@ -84,3 +84,16 @@ def test_reasons_and_partial_retransmit():
     stream.push(1, 100, a)
     assert not stream.push(1, 10_000_000_000, b)
     assert stream.reasons["fragment_timeout"] == 1
+
+
+def test_reused_sequence_after_incomplete_match():
+    from occurrence import Stream
+
+    first, last = packets()
+    for stale in (first, packets(message(owner=4))[0]):
+        feed = Stream()
+        assert not feed.push(1, 1_000_000_000, stale)
+        assert not feed.push(1, 600_000_000_000, first)
+        (game,) = feed.push(1, 600_001_000_000, last)
+        assert game["values"]["place"] == 2
+        assert feed.reasons == {"fragment_timeout": 1}
