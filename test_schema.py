@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 
 import pytest
@@ -7,7 +8,7 @@ import migrations
 
 def test_migrations(tmp_path):
     path = tmp_path / "history.db"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db:
         migrations.upgrade(db)
         assert db.execute("pragma user_version").fetchone() == (4,)
         assert db.execute("pragma foreign_keys").fetchone() == (1,)
@@ -16,7 +17,7 @@ def test_migrations(tmp_path):
 
 
 def test_upgrade_rollback(tmp_path, monkeypatch):
-    with sqlite3.connect(tmp_path / "history.db") as db:
+    with closing(sqlite3.connect(tmp_path / "history.db")) as db:
         steps = migrations.STEPS
         monkeypatch.setattr(migrations, "STEPS", steps[:1])
         migrations.upgrade(db)
@@ -36,7 +37,7 @@ def test_units_are_queryable(tmp_path):
     from test_history import sample
     from history import open_db, save
 
-    with open_db(tmp_path / "history") as db:
+    with closing(open_db(tmp_path / "history")) as db:
         save(db, "p", sample(), "watch")
         assert db.execute(
             "select units from personal where metric='survival_seconds'"
