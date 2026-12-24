@@ -1,15 +1,18 @@
 """Human-readable presentation of the same filtered history snapshot."""
 
 import datetime as dt
+import re
 
 
 def bound(value):
     if value.isdecimal():
         return int(value)
-    stamp = dt.datetime.fromisoformat(value)
-    if stamp.utcoffset() != dt.timedelta():
-        raise ValueError("use UTC Z or +00:00")
-    return int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
+    pieces = re.fullmatch(r"(\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|\+00:00)", value)
+    if not pieces:
+        raise ValueError("expected a UTC instant through nanoseconds")
+    stamp = dt.datetime.fromisoformat(pieces[1] + pieces[3])
+    fraction = int((pieces[2] or "0").ljust(9, "0"))
+    return int(stamp.timestamp()) * 10**9 + fraction
 
 
 def utc(ns):

@@ -137,3 +137,15 @@ def test_human_view(tmp_path):
     assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view and "2026-01-01" in view
     assert "unavailable" in read("summary", "--until-utc", "2024-01-01T00:00:00Z")
     assert "own 4" in read("detail", "1")
+
+
+def test_exact_time():
+    import readout
+    import pytest
+
+    value = readout.bound("2026-02-04T16:00:02.034000001Z")
+    assert value % 10**9 == 34_000_001
+    assert readout.bound(readout.utc(value)) == value
+    for bad in ("2026-02-04", "2026-02-04T00:00:00.1234567890Z"):
+        with pytest.raises(ValueError):
+            readout.bound(bad)

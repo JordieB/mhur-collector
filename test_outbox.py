@@ -140,3 +140,18 @@ def test_pressure_and_links(tmp_path, monkeypatch):
                 queue.submit("p", sample(), "watch")
         queue.retry()
         assert db.execute("select count(*) from matches").fetchone() == (1,)
+
+
+def test_dormant_profile_gets_final_retry(tmp_path, capsys):
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, age=10, clock=lambda: 30)
+        queue.seal("p", sample(), "watch")
+        queue.retry("other")
+        assert list(queue.root.iterdir())
+        queue.clock = lambda: 40
+        queue.retry("other")
+        assert not list(queue.root.iterdir())
+        assert db.execute("select profile from matches").fetchone() == ("p",)
+        assert "final retry" in capsys.readouterr().err

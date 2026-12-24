@@ -120,7 +120,12 @@ class Queue:
                 raise ValueError("incomplete pending record")
             profile, data, source = json.loads(blob)
             history.validate(profile, data, source)
-            if selected is not None and profile != selected:
+            if expired and path.suffix != ".done":
+                print(
+                    "Expired pending result. Running final retry for original profile.",
+                    file=sys.stderr,
+                )
+            elif selected is not None and profile != selected and path.suffix != ".done":
                 print("Other profile pending. Use retry with its alias.", file=sys.stderr)
                 continue
             if path.suffix != ".done":
