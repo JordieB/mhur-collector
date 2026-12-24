@@ -11,7 +11,7 @@ def show(message, level="INFO"):
 
 
 LIMIT = 1_048_576
-HEADER = b"MHUR watch diagnostics v1\n"
+HEADER = b" DEBUG MHUR watch diagnostics v1\n"
 active = False
 _stream = None
 
@@ -19,7 +19,7 @@ _stream = None
 def reset(stream):
     stream.seek(0)
     stream.truncate()
-    stream.write(HEADER)
+    stream.write(datetime.now().strftime("%Y-%m-%d %H:%M:%S").encode() + HEADER)
 
 
 def unavailable():
@@ -39,7 +39,9 @@ def session(home):
                 stream = path.open("r+b", buffering=0)
                 if not os.path.samestat(info, os.fstat(stream.fileno())):
                     raise ValueError
-                if stream.read(len(HEADER)) != HEADER:
+                first = stream.readline(20 + len(HEADER))
+                datetime.strptime(first[:19].decode(), "%Y-%m-%d %H:%M:%S")
+                if first[19:] != HEADER:
                     raise ValueError
             else:
                 stream = path.open("x+b", buffering=0)
@@ -53,7 +55,7 @@ def session(home):
             debug("Stopped by player")
             raise
         except Exception as exc:
-            debug(f"watch failed: {type(exc).__name__}")
+            debug(f"watch failed: {category(exc)}")
             raise
     finally:
         active = False
@@ -77,3 +79,10 @@ def debug(event):
     except OSError, ValueError:
         _stream = None
         unavailable()
+
+
+def category(exc):
+    for kind in (OSError, ValueError, KeyError, RuntimeError):
+        if isinstance(exc, kind):
+            return kind.__name__
+    return "OtherError"

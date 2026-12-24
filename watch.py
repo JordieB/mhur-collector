@@ -142,6 +142,7 @@ def follow(profile, queue, wait):
     def emit(match):
         nonlocal last_game
         game = queue.submit(profile, match, "watch")
+        watchlog.debug("Result processed")
         if game is None or game != last_game:
             watchlog.show("Match result saved or updated.")
         last_game = game
@@ -153,7 +154,13 @@ def follow(profile, queue, wait):
     while True:
         try:
             meta, ports = snapshot(None)
-        except ValueError, OSError, subprocess.SubprocessError, KeyError:
+        except (ValueError, OSError, subprocess.SubprocessError, KeyError) as exc:
+            cause = (
+                "no exclusive socket"
+                if exc.args == ("no exclusive UDP sockets",)
+                else watchlog.category(exc)
+            )
+            watchlog.debug(f"waiting for game: {cause}")
             if status != "idle":
                 watchlog.show("Waiting for the game to connect. Press Ctrl+C to stop.")
                 status = "idle"
@@ -161,12 +168,14 @@ def follow(profile, queue, wait):
         else:
             queue.check_space()
             with Feed(meta, ports) as feed:
+                watchlog.debug("Feed opened")
                 if status != "watching":
                     action = "resumed" if started else "started"
                     watchlog.show(f"Tracking {action}. Press Ctrl+C to stop.")
                     started = True
                     status = "watching"
                 reason = epoch(meta, ports, feed, wait, emit)
+            watchlog.debug(f"Feed ended: {reason}")
             if reason == "stopped":
                 break
             now = monotonic()

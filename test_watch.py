@@ -101,7 +101,8 @@ def test_idle_rotate_and_resume(tmp_path, monkeypatch, capsys):
         assert not list(queue.root.iterdir())
 
 
-def test_status_transitions(monkeypatch, capsys):
+def test_status_transitions(monkeypatch, capsys, tmp_path):
+    import watchlog
     from contextlib import nullcontext
     from unittest.mock import Mock
 
@@ -123,7 +124,12 @@ def test_status_transitions(monkeypatch, capsys):
     monkeypatch.setattr(watch, "Feed", start)
     monkeypatch.setattr(watch, "epoch", lambda *_: next(reasons))
     monkeypatch.setattr(watch, "monotonic", lambda: next(seconds), raising=False)
-    watch.follow("player", Mock(), lambda delay: polls.append(delay) is None)
+    with watchlog.session(tmp_path):
+        watch.follow("player", Mock(), lambda delay: polls.append(delay) is None)
+    log = (tmp_path / "watch-debug.log").read_text()
+    assert log.count("ownership changed") == 3
+    assert log.count("waiting") == 4
+    assert all(line.split()[2] == "DEBUG" for line in log.splitlines())
     assert polls == [1, 1, "start", 1, "start", 1, "start", 1, "start", 1, 1, 1, "start"]
     import re
 
