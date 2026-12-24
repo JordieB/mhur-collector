@@ -18,7 +18,9 @@ Use the [recording prerequisites](README.md#requirements) on Windows. Only start
 python -I -S -B launch.py watch --profile p1 --accept-owned-udp
 ```
 
-"Idle" waits for a verified process and exclusive IPv4 UDP socket. "Watching" means the filter was launched. A gap, adapter exit or port change discards incomplete messages. The watcher reacquires verified ownership automatically, including after a game restart. Press Ctrl+C in the same window to opt out. Wait for shutdown before changing accounts.
+“Waiting” appears once while the watcher looks for your game and checks that only the game owns the connection. “Tracking started” or “Tracking resumed” means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. A saved result can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
+
+For troubleshooting, look in the local history folder at `mhur-history/watch-debug.log` under `--local`. The watcher starts a fresh log after taking the writer lock and starts over at 1 MiB. The latest entries stay on disk after shutdown. They include local times, setup checks, connection changes and error categories. They omit names, IDs, paths, addresses, scores and packet data. Keep the file private. Tracking can continue if the log is unavailable.
 
 The adapter uses the pinned executable and a host and port filter. Only inbound frames between agreeing ownership samples enter the decoder. It reassembles across contiguous in-memory batches. The native pipe rotates after 1,199 seconds or 256,000,000 bytes, whichever comes first. Each relaunch introduces a gap. The pipe reader buffers at most four million frame bytes at a time. Lost, interrupted and unverified traffic can leave missing results.
 
