@@ -78,7 +78,8 @@ class Feed:
         self.process.wait(timeout=5)
         if self.worker.ident is not None:
             self.worker.join(timeout=5)
-        self.process.stdout.close()
+        if self.process.stdout is not None:
+            self.process.stdout.close()
 
     def __exit__(self, *exc):
         self.close()

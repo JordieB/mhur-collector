@@ -9,6 +9,7 @@ def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3):
     ids = [100 + i for i in range(8)]
     word = put(0, 58, 16, 8)
     pos = 75
+    tail = 0
     for slot in [i for i in reversed(range(8)) if i != owner] + [owner]:
         word = put(put(word, pos, 32, 19), pos + 32, 152, ids[slot])
         tail = pos + 216
@@ -70,7 +71,7 @@ def test_intrinsic_cards():
 
     x, n = message()
     link, cards = read((x, n))
-    assert len(link) == 64
+    assert link and len(link) == 64
     assert cards == [("own", 123), ("own", 4), ("other", None), ("other", None)]
     assert read(message((1, 2, 4, 5)))[1] == [("other", None)] * 4
     assert read(message(scores=(0, 4, 1, 1)))[1][0] == ("unknown", None)

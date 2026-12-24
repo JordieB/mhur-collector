@@ -38,7 +38,7 @@ def test_idempotent(tmp_path):
 
 def test_facts(tmp_path):
     match = sample()
-    weak = dict(match, link=None, cards=[("unknown", None)] * 4)
+    weak: dict = dict(match, link=None, cards=[("unknown", None)] * 4)
     weak["values"] = dict(match["values"], damage=None)
     with closing(history.open_db(tmp_path / "results.db")) as db:
 

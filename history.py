@@ -134,7 +134,7 @@ UNITS = {
 }
 
 
-def report(db, profile, since=0, until=2**63 - 1, category=None):
+def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
     require(category is None or category in CATEGORIES, "category")
     require(0 <= since < until <= 2**63 - 1, "time range")
     games = []
