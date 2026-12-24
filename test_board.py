@@ -66,7 +66,7 @@ def test_intrinsic_cards():
     import board
 
     def read(data):
-        return board.read(*pair(data))
+        return board.evaluate(*pair(data))[:2]
 
     x, n = message()
     link, cards = read((x, n))

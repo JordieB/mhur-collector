@@ -65,6 +65,10 @@ CREATE TABLE receipts (
     PRIMARY KEY (game, observation, origin, parser)
 ) STRICT;
 """,
+    """ALTER TABLE matches ADD COLUMN supported INTEGER NOT NULL DEFAULT 0 CHECK (
+    supported IN (0, 1)
+);
+""",
 ]
 
 

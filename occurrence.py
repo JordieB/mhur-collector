@@ -13,9 +13,9 @@ def completion(parts, x, n):
             fields = parser.extract(*args)["values"]
         except ValueError:
             continue
-        link, cards = board.read(*args)
+        link, cards, supported = board.evaluate(*args)
         if fields["place"] is not None or link:
-            valid.append(dict(values=fields, link=link, cards=cards))
+            valid.append(dict(values=fields, link=link, cards=cards, supported=supported))
     return valid[0] if len(valid) == 1 else None
 
 

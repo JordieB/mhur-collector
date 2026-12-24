@@ -40,12 +40,12 @@ def identify(db, profile, data, now):
         require(len(hits) == 1 and hits[0][1] == profile, "ambiguous occurrence")
         game = hits[0][0]
         if proof:
-            db.execute(queries.UPDATE_MATCHES, (game,))
+            db.execute(queries.UPDATE_MATCHES, (data["supported"], game))
         return game
     quality = "linked" if proof else "unlinked"
     return db.execute(
         queries.INSERT_INTO_MATCHES,
-        (profile, stream, ns, now, quality),
+        (profile, stream, ns, now, quality, data["supported"]),
     ).fetchone()[0]
 
 
@@ -95,7 +95,7 @@ def merge(db, game, data):
 def validate(profile, data, source):
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,32}", profile), "local profile required")
     require(source in ("watch", "raw", "journal"), "bad origin")
-    require(set(data) == {"at", "stream", "link", "values", "cards"}, "shape")
+    require(set(data) == {"at", "stream", "link", "values", "cards", "supported"}, "shape")
     for key in ("stream", "link"):
         if key == "link" and data[key] is None:
             continue
@@ -114,10 +114,11 @@ def validate(profile, data, source):
             "ranked_points_delta": (-32_000_000, 32_000_000),
         }.get(metric, (0, 100_000_000))
         require(type(value) is int and low <= value <= high, "invalid personal value")
+    require(type(data["supported"]) is bool, "layout flag")
     require(len(data["cards"]) == 4, "missing outcomes")
     for state, score in data["cards"]:
         require(state in ("own", "other", "no_result", "unknown"), "unknown state")
-        require(data["link"] or state == "unknown", "missing proof")
+        require((data["link"] and data["supported"]) or state == "unknown", "missing proof")
         if state == "own":
             require(type(score) is int and 0 <= score <= 0xFFFFFFFF, "own score")
         else:
@@ -139,7 +140,7 @@ def report(db, profile, since=0, until=2**63 - 1, category=None):
     games = []
     with db:
         db.execute("begin")
-        for game, ns, quality, basis, parser, ingested in db.execute(
+        for game, ns, quality, basis, parser, ingested, supported in db.execute(
             queries.GET_MATCHES,
             (profile, since, until),
         ):
@@ -164,7 +165,7 @@ def report(db, profile, since=0, until=2**63 - 1, category=None):
                     parser=parser,
                     ingested=ingested,
                     completion=evidence,
-                    eligibility="paired_ranked" if quality == "linked" else "unknown",
+                    eligibility="paired_ranked" if supported else "unknown",
                 )
             )
     return dict(history=games, summary=summarize(games, 1 if category else 4))

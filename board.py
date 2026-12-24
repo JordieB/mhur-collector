@@ -59,19 +59,19 @@ def contributor(x, n, p, q, z):
 UNKNOWN = ("unknown", None)
 
 
-def read(parts, x, n, p, rank, q, rating):
+def evaluate(parts, x, n, p, rank, q, rating):
     unknown = [UNKNOWN] * 4
     size = 185 + 224 * 8
     start = p - size
     try:
         link, slot = contributor(x, n, p, q, start)
     except ValueError:
-        return None, unknown
+        return None, unknown, False
     try:
         offset, rows = locate(u(x, start, size), size, 8, len(rank))
         require(offset == 0 and len(rows) == 8, "unsupported board")
     except ValueError:
-        return link, unknown
+        return link, unknown, False
     personal = {key: value for key, value, _ in rating}
     outcomes = []
     for index, (ref, score) in enumerate(rows[-1]):
@@ -89,4 +89,4 @@ def read(parts, x, n, p, rank, q, rating):
             outcomes.append(("own", score))
         else:
             outcomes.append(("other", None))
-    return link, outcomes
+    return link, outcomes, True

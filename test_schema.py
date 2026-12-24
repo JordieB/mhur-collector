@@ -9,7 +9,7 @@ def test_migrations(tmp_path):
     path = tmp_path / "history.db"
     with sqlite3.connect(path) as db:
         migrations.upgrade(db)
-        assert db.execute("pragma user_version").fetchone() == (2,)
+        assert db.execute("pragma user_version").fetchone() == (3,)
         assert db.execute("pragma foreign_keys").fetchone() == (1,)
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("insert into profiles values ('', null)")

@@ -44,7 +44,7 @@ def test_completion_without_supported_mode(tmp_path):
     from board import UNKNOWN
 
     with closing(history.open_db(tmp_path / "db")) as db:
-        raw = dict(sample(), link=None, cards=[UNKNOWN] * 4)
+        raw = dict(sample(), supported=False, link=None, cards=[UNKNOWN] * 4)
         history.save(db, "p", raw, "journal")
         result = history.report(db, "p")
         assert result["summary"]["unknown_eligibility"] == 1
@@ -57,3 +57,18 @@ def test_completion_without_supported_mode(tmp_path):
         )
         assert row["fields"]["survival_seconds"]["unit"] == "seconds"
         assert row["completion"] == "balanced_place"
+
+
+def test_bad_layout_with_proof(tmp_path):
+    from test_board import pair, message
+    from occurrence import completion
+
+    parts, x, n, p, rank, q, rating = pair(message())
+    data = completion(parts, x ^ (1 << (p - 153)), n)
+    assert data and data["link"]
+    match = dict(data, stream="c" * 64, at=100)
+    with closing(history.open_db(tmp_path / "db")) as db:
+        history.save(db, "p", match, "watch")
+        report = history.report(db, "p")
+        assert report["summary"]["unlinked"] == 0
+        assert report["summary"]["unknown_eligibility"] == 1

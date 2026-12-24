@@ -13,7 +13,8 @@ GET_MATCHES = """select
     quality,
     basis,
     parser,
-    ingested
+    ingested,
+    supported
 from matches
 where profile = ? and occurred >= ? and occurred < ?
 order by occurred, id
@@ -62,12 +63,12 @@ INSERT_INTO_CARDS = """insert into cards values (?, 'last', ?, ?, ?) on conflict
 do update set outcome = excluded.outcome, score = excluded.score
 """
 
-UPDATE_MATCHES = """update matches set quality = 'linked'
+UPDATE_MATCHES = """update matches set quality = 'linked', supported = MAX(supported, ?)
 where id = ?
 """
 
 INSERT_INTO_MATCHES = """insert into matches (
-    profile, stream, occurred, ingested, basis, quality, parser
+    profile, stream, occurred, ingested, basis, quality, parser, supported
 )
-values (?, ?, ?, ?, 'final_packet_utc_ns', ?, 1) returning id
+values (?, ?, ?, ?, 'final_packet_utc_ns', ?, 1, ?) returning id
 """
