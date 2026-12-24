@@ -8,8 +8,7 @@ import collector as old
 from personal_v2 import total, RATING_AUX
 
 
-def candidates(packets):
-    pending = {}
+def messages(packets, pending):
     for frame, t, payload in packets:
         word = int.from_bytes(payload, "little")
         try:
@@ -39,11 +38,20 @@ def candidates(packets):
             if rec.part != 2:
                 pending[rec.channel] = (parts, x, n)
                 continue
-            rows = list(tables(x, n))
-            for p, w, rank in rows:
-                for q, width, rating in rows:
-                    if w == 128 and width == 96 and q >= p + 128 * len(rank) + 80:
-                        yield parts, x, n, p, rank, q, rating
+            yield rec.channel, parts, x, n
+
+
+def pairs(parts, x, n):
+    rows = list(tables(x, n))
+    for p, w, rank in rows:
+        for q, width, rating in rows:
+            if w == 128 and width == 96 and q >= p + 128 * len(rank) + 80:
+                yield parts, x, n, p, rank, q, rating
+
+
+def candidates(packets):
+    for _, parts, x, n in messages(packets, {}):
+        yield from pairs(parts, x, n)
 
 
 def locate(entries, scope):
