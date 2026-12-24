@@ -1,7 +1,69 @@
 """Player messages for a single watch session."""
 
 from datetime import datetime
+from contextlib import contextmanager
+import os
+import outbox
 
 
 def show(message, level="INFO"):
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {level} {message}", flush=True)
+
+
+LIMIT = 1_048_576
+HEADER = b"MHUR watch diagnostics v1\n"
+_stream = None
+
+
+def reset(stream):
+    stream.seek(0)
+    stream.truncate()
+    stream.write(HEADER)
+
+
+def unavailable():
+    show("Details unavailable. Match tracking can still run.", "WARNING")
+
+
+@contextmanager
+def session(home):
+    global _stream
+    path = home / "watch-debug.log"
+    stream = None
+    try:
+        try:
+            if os.path.lexists(path):
+                info = outbox.ordinary(path)
+                stream = path.open("r+b", buffering=0)
+                if not os.path.samestat(info, os.fstat(stream.fileno())):
+                    raise ValueError
+                if stream.read(len(HEADER)) != HEADER:
+                    raise ValueError
+            else:
+                stream = path.open("x+b", buffering=0)
+            reset(stream)
+            _stream = stream
+        except OSError, ValueError:
+            unavailable()
+        yield
+    finally:
+        _stream = None
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                unavailable()
+
+
+def debug(event):
+    global _stream
+    if _stream is None:
+        return
+    try:
+        line = f"{datetime.now():%Y-%m-%d %H:%M:%S} DEBUG {event}\n".encode()
+        if _stream.tell() + len(line) > LIMIT:
+            reset(_stream)
+        _stream.write(line)
+    except OSError, ValueError:
+        _stream = None
+        unavailable()

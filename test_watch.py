@@ -142,3 +142,31 @@ def test_status_transitions(monkeypatch, capsys):
     ]
     assert "Ctrl+C" in lines[1] and "resumed" in lines[3]
     assert "ownership" not in " ".join(lines)
+
+
+def test_private_session_log(tmp_path, monkeypatch, capsys):
+    import watchlog
+
+    path = tmp_path / "watch-debug.log"
+    with watchlog.session(tmp_path):
+        watchlog.debug("earlier")
+    monkeypatch.setattr(watchlog, "LIMIT", 200)
+    with watchlog.session(tmp_path):
+        for _ in range(12):
+            watchlog.debug("current")
+    assert path.stat().st_size <= 200
+    assert "earlier" not in path.read_text() and "DEBUG current" in path.read_text()
+    for kind in ("foreign", "hard", "symbolic"):
+        path.unlink()
+        other = tmp_path / kind
+        other.write_bytes(path_data := b"private data")
+        if kind == "foreign":
+            path.write_bytes(path_data)
+        elif kind == "hard":
+            path.hardlink_to(other)
+        else:
+            path.symlink_to(other)
+        with watchlog.session(tmp_path):
+            watchlog.debug("ignored")
+        assert path.read_bytes() == other.read_bytes() == path_data
+        assert "WARNING" in capsys.readouterr().out
