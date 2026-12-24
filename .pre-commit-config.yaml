@@ -37,3 +37,9 @@ repos:
         entry: hatch run yamllint
         language: system
         types: [yaml]
+      - id: sqlite-schema
+        name: SQLFluff SQLite format and lint
+        entry: hatch run pytest -q test_sql_style.py
+        language: system
+        pass_filenames: false
+        files: ^(migrations|test_sql_style)\.py$
