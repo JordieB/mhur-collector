@@ -29,3 +29,17 @@ def test_private(tmp_path):
     (tmp_path / ".git").mkdir()
     with pytest.raises(ValueError):
         outbox.prepare(home)
+
+
+def test_pending(tmp_path, monkeypatch):
+    home = tmp_path / "local"
+    outbox.prepare(home)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        queue = outbox.Queue(home, db, 700, 10, lambda: 10)
+        sealed = queue.seal("player", sample(), "raw")
+        assert sealed and not db.execute("select * from matches").fetchall()
+        with pytest.raises(ValueError):
+            queue.seal("player", sample(), "watch")
+        queue.retry()
+        assert not list(queue.root.iterdir())
+        assert db.execute("select count(*) from matches").fetchone() == (1,)

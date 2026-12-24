@@ -2,6 +2,12 @@
 
 import os
 import stat
+import time
+import json
+import re
+
+import history
+from retention import digest, encoded
 
 from framing import require
 
@@ -42,3 +48,47 @@ def prepare(home):
     ):
         if os.path.lexists(home / name):
             ordinary(home / name, name == "pending")
+
+
+class Queue:
+    def __init__(self, home, db, budget=1_048_576, age=86400, clock=time.time):
+        require(type(budget) is int and 0 < budget <= 256_000_000, "byte budget")
+        require(type(age) is int and 0 < age <= 30 * 86400, "age limit")
+        prepare(home)
+        self.root = home / "pending"
+        self.root.mkdir(mode=0o700, exist_ok=True)
+        self.db, self.budget, self.age, self.clock = db, budget, age, clock
+
+    def seal(self, profile, data, source):
+        history.validate(profile, data, source)
+        blob = encoded([profile, data, source])
+        ordinary(self.root, True)
+        used = sum(ordinary(path).st_size for path in self.root.iterdir())
+        require(used + len(blob) <= self.budget, "pending limit: capture paused")
+        path = self.root / f"{int(self.clock())}-{digest(blob)}.active"
+        with path.open("xb") as f:
+            f.write(blob)
+            f.flush()
+            os.fsync(f.fileno())
+        return path.rename(path.with_suffix(".sealed"))
+
+    def retry(self):
+        ordinary(self.root, True)
+        for path in sorted(self.root.iterdir()):
+            info = ordinary(path)
+            if not re.fullmatch(
+                r"[0-9]{1,12}-[a-f0-9]{64}\.(active|sealed|processing|done|failed)", path.name
+            ):
+                continue
+            require(info.st_size <= 4096, "oversize pending record")
+            blob = path.read_bytes()
+            require(digest(blob) == path.stem.split("-")[1], "incomplete pending record")
+            if path.suffix != ".done":
+                active = path.rename(path.with_suffix(".processing"))
+                try:
+                    history.save(self.db, *json.loads(blob))
+                except Exception:
+                    active.rename(active.with_suffix(".failed"))
+                    raise
+                path = active.rename(active.with_suffix(".done"))
+            path.unlink()
