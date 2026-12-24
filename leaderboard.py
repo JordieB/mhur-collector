@@ -67,3 +67,95 @@ def reassemble(parts):
         word |= get(payload, offset, length, payload_size) << size
         size += length
     return word, size
+
+
+def locate(word, size, slots, following_count):
+    require(1 <= slots <= 256, "invalid roster size")
+    found = []
+    for start in range(max(0, size - 16 + 1)):
+        count = get(word, start, 16, size)
+        if not 2 <= count <= 32:
+            continue
+        end = start + 16 + 224 * count
+        if end + 169 > size:
+            continue
+        if get(word, end, 16, size) != 4:
+            continue
+        if tuple(get(word, end + 16 + 32 * j, 32, size) for j in range(4)) != CATEGORIES:
+            continue
+        if get(word, end + 153, 16, size) != following_count:
+            continue
+        rows = []
+        for i in range(count):
+            row_start = start + 16 + 224 * i
+            if (
+                get(word, row_start, 16, size) != 4
+                or get(word, row_start + 176, 32, size) != i
+                or get(word, row_start + 208, 16, size) != 0
+            ):
+                break
+            cells = tuple(
+                (
+                    get(word, row_start + 16 + 40 * j, 8, size),
+                    get(word, row_start + 24 + 40 * j, 32, size),
+                )
+                for j in range(4)
+            )
+            if any(slot >= slots for slot, value in cells):
+                break
+            rows.append(cells)
+        if len(rows) == count:
+            found.append((start, rows))
+    require(len(found) == 1, "missing or ambiguous table")
+    return found[0]
+
+
+@dataclass(frozen=True)
+class Entry:
+    phase: str
+    category: str
+    state: str
+    value: Optional[int]
+    confirmed: bool = False
+
+
+def local_slot(roster, populated_profile):
+    # Synthetic opaque tokens model equality with the populated profile.
+    require(populated_profile is not None, "missing profile")
+    matches = [i for i, token in enumerate(roster) if token == populated_profile]
+    require(len(matches) == 1, "missing or ambiguous local slot")
+    return matches[0]
+
+
+def own_entries(phase, rows, row_index, self_slot, slots, confirmed_categories):
+    # The caller supplies the phase, local slot and verified card presence.
+    require(set(confirmed_categories) <= set(LABELS), "invalid confirmed category")
+    require(0 <= self_slot < slots, "ambiguous local slot")
+    require(0 <= row_index < len(rows), "missing phase row")
+    require(all(len(row) == 4 for row in rows), "invalid rows")
+    result = []
+    for category, (slot, value) in zip(LABELS, rows[row_index]):
+        require(0 <= slot < slots and value >= 0, "invalid card")
+        if slot == self_slot and category in confirmed_categories:
+            result.append(Entry(phase, category, "value", value, True))
+    return result
+
+
+def tally(events):
+    seen = set()
+    counts = {}
+    for contributor, match, entry in events:
+        key = contributor, match, entry.phase, entry.category
+        require(key not in seen, "duplicate tally")
+        seen.add(key)
+        require(entry.state in ("value", "no_result", "unknown"), "invalid state")
+        require(entry.state == "unknown" or entry.confirmed is True, "unconfirmed entry")
+        require(
+            (entry.state == "value" and type(entry.value) is int and entry.value >= 0)
+            or (entry.state != "value" and entry.value is None),
+            "invalid value",
+        )
+        if entry.state == "value":
+            bucket = contributor, entry.phase, entry.category
+            counts[bucket] = counts.get(bucket, 0) + 1
+    return counts
