@@ -72,3 +72,55 @@ class Scope:
             "bad UDP lengths",
         )
         return (port, *token, bytes(peer), other), dst == self.local, 34 + size
+
+
+def blocks(src, scale, scope, stats, advance=None):
+    skipped = 0
+    while True:
+        pos = src.tell()
+        try:
+            pair = r.block(src)
+        except ValueError as e:
+            if advance and str(e).startswith("partial"):
+                # A completed write can precede the terminal signal.
+                if not advance():
+                    advance = None
+                src.seek(pos)
+                continue
+            stats["gap"] = str(e)
+            return
+        if not pair:
+            if advance:
+                if advance():
+                    continue
+                advance = None
+                continue
+            return
+        kind, data = pair
+        if kind == 5:
+            continue
+        check(kind == 6 and len(data) >= 32, "unsupported pcapng structure")
+        idx, hi, lo, n, wire = struct.unpack_from("<5I", data, 8)
+        check(idx == 0 and n <= len(data) - 32, "bad EPB")
+        ns = ((hi << 32) + lo) * (10**9 // scale)
+        while advance and ns > scope.times[-1] and advance():
+            pass
+        stats["frames"] += 1
+        if n != wire:
+            stats["truncated"] += 1
+            skipped += 1
+            continue
+        info = scope.flow(ns, memoryview(data)[28 : 28 + n])
+        if info:
+            stats["owned"] += 1
+            entry = r.record(data, stats["owned"], scale, scope.local)
+            entry["raw_frame"] = stats["frames"]
+            if skipped:
+                # Missing headers may prevent flow attribution. Fence all flows.
+                entry["truncated_before"] = skipped
+                skipped = 0
+            yield data, entry
+
+
+def counters():
+    return dict(frames=0, owned=0, truncated=0, gap=None)
