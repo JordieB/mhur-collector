@@ -50,12 +50,17 @@ def register(sub):
             cmd.add_argument("--closed", action="store_true", required=True)
 
 
+class ReadError(ValueError):
+    """Safe to show without disclosing paths or personal data."""
+
+
 def query(path, args):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         result = history.report(db, args.profile, args.from_ns, args.until_ns, args.category)
     if args.command == "detail":
         rows = [row for row in result["history"] if row["id"] == args.id]
-        require(len(rows) == 1, "missing match")
+        if len(rows) != 1:
+            raise ReadError("Match not found. Check the ID, profile and UTC window in history.")
         return rows[0]
     if args.command == "summary":
         del result["history"]
@@ -70,7 +75,10 @@ def query(path, args):
 
 
 def operate(args, lock, doctor):
-    require(re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile), "local alias")
+    if not re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile):
+        raise ReadError(
+            "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens."
+        )
     home = args.local / "mhur-history"
     require(
         not str(home).startswith("\\\\") and not str(home.resolve()).startswith("\\\\"),
@@ -79,6 +87,10 @@ def operate(args, lock, doctor):
     require(not home.resolve().is_relative_to(retention.ROOT.resolve()), "archive protected")
     path = home / "history.sqlite"
     if args.command in ("history", "detail", "summary"):
+        if not 0 <= args.from_ns < args.until_ns <= 2**63 - 1:
+            raise ReadError(
+                "Check the UTC window. Start must precede end within epoch nanoseconds."
+            )
         outbox.validate_reader(path)
         result = query(path, args)
         if args.text:
@@ -130,6 +142,19 @@ def execute(args, lock, doctor):
         watchlog.show("Tracking stopped. An unfinished match may be missed.")
         return 0
     except Exception as exc:
+        if args.command in ("history", "detail", "summary"):
+            if isinstance(exc, ReadError):
+                message = str(exc)
+            elif isinstance(exc, FileNotFoundError):
+                message = "Database not found. Use the same account and --local parent as watch."
+            elif isinstance(exc, sqlite3.Error):
+                message = "SQLite database busy or unreadable. Check access and database format."
+            elif isinstance(exc, (OSError, ValueError, RuntimeError)):
+                message = "Check storage permissions and use an absolute private --local outside Git and the archive without links."
+            else:
+                raise
+            print(message, file=sys.stderr)
+            return 3
         if args.command == "watch":
             watchlog.show(
                 "Tracking stopped. Check free space, your profile and game setup, then try again.",

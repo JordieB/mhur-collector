@@ -2,9 +2,37 @@
 
 from contextlib import closing
 import sqlite3
+import subprocess
+import sys
 
+import pytest
+
+import history
 from test_example import example
 from test_player import invoke
+
+
+def failure(root, *args, alias="private_alias"):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-B",
+            "launch.py",
+            *args,
+            "--local",
+            str(root),
+            "--profile",
+            alias,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 3 and not result.stdout
+    assert all(word not in result.stderr for word in (alias, str(root), "retry", "Traceback"))
+    return result.stderr
 
 
 def test_snapshot_ignores_writer_files(tmp_path):
@@ -28,3 +56,35 @@ def test_snapshot_ignores_writer_files(tmp_path):
             assert invoke(tmp_path, "detail", "1", *extra)["id"] == 1
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
     assert (home / "pending").read_bytes() == b"private"
+
+
+def test_missing_empty_and_invalid(tmp_path):
+    home = tmp_path / "mhur-history"
+    for args in (["summary"], ["history", "--text"], ["detail", "1"]):
+        message = failure(tmp_path, *args)
+        assert "account" in message and "--local" in message and "found" in message
+    assert not home.exists()
+    home.mkdir(mode=0o700)
+    path = home / "history.sqlite"
+    with closing(history.open_db(path)):
+        assert invoke(tmp_path, "summary")["summary"]["completed"] == 0
+        assert "profile" in failure(tmp_path, "detail", "1")
+    assert "alias" in failure(tmp_path, "history", alias="bad.alias")
+    assert "UTC" in failure(tmp_path, "summary", "--until-ns", "0")
+    path.write_bytes(b"unreadable synthetic file")
+    assert "SQLite" in failure(tmp_path, "history")
+
+
+@pytest.mark.parametrize("suffix", ["", "-journal", "-wal", "-shm"])
+def test_no_links(tmp_path, suffix):
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    path = home / "history.sqlite"
+    history.open_db(path).close()
+    if suffix:
+        control = home / "control"
+        control.touch()
+        (home / (path.name + suffix)).hardlink_to(control)
+    else:
+        (home / "second").hardlink_to(path)
+    assert "storage" in failure(tmp_path, "history")
