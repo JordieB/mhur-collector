@@ -55,7 +55,16 @@ class ReadError(ValueError):
 
 
 def query(path, args):
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+    try:
+        connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        # SQLite can hide a permission failure behind CANTOPEN. Only probe
+        # after a failed connect, before acquiring any SQLite read locks.
+        if getattr(exc, "sqlite_errorcode", 0) & 255 == sqlite3.SQLITE_CANTOPEN:
+            with path.open("rb"):
+                pass
+        raise
+    with closing(connection) as db:
         result = history.report(db, args.profile, args.from_ns, args.until_ns, args.category)
     if args.command == "detail":
         rows = [row for row in result["history"] if row["id"] == args.id]
@@ -154,7 +163,8 @@ def execute(args, lock, doctor):
                 message = "Database not found. Use the same account and --local parent as watch."
             elif isinstance(exc, PermissionError):
                 message = (
-                    "Access denied. Check this account's read permission on the history folder."
+                    "Access denied. Use the same account and permission level as watch. "
+                    "Only if you ran watch as administrator, use a trusted administrator terminal."
                 )
             elif isinstance(exc, sqlite3.Error):
                 code = getattr(exc, "sqlite_errorcode", 0)

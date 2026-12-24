@@ -1,6 +1,7 @@
 """Isolated history reads against synthetic, private SQLite files."""
 
 from contextlib import closing
+import os
 import sqlite3
 import subprocess
 import sys
@@ -129,3 +130,23 @@ def test_inaccessible_database(tmp_path, monkeypatch, capsys):
     assert launch.run(["history", "--local", str(tmp_path), "--profile", "p"]) == 3
     error = capsys.readouterr().err
     assert "account" in error and "synthetic" not in error
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "getuid", int)() == 0, reason="needs POSIX permissions"
+)
+@pytest.mark.parametrize("target", ["folder", "database"])
+def test_read_permission_context(tmp_path, target):
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    path = home / "history.sqlite"
+    history.open_db(path).close()
+    item = home if target == "folder" else path
+    mode = item.stat().st_mode
+    try:
+        item.chmod(0)
+        message = failure(tmp_path, "summary")
+        assert "same account" in message and "permission level" in message
+        assert "administrator" in message and "trusted" in message
+    finally:
+        item.chmod(mode)
