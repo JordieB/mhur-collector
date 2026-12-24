@@ -80,3 +80,68 @@ def tail(raw, root, inbox):
         raise ValueError("missing metadata or header")
     except Exception as exc:
         r.event(root, status="journal partial", error=type(exc).__name__)
+
+
+def supervise(meta, root, proc, start, inbox, clock=time.monotonic, sleep=time.sleep):
+    due = start
+    errors = 0
+
+    def record():
+        nonlocal errors
+        try:
+            row = sample(meta)
+            with (root / "ownership.jsonl").open("ab") as f:
+                f.write(r.encoded(row))
+                f.flush()
+                os.fsync(f.fileno())
+            inbox.put(row)
+        except Exception:
+            errors += 1
+
+    reason = "interrupted"
+    try:
+        while True:
+            now = clock()
+            if now - start >= LIMIT:
+                reason = "cap"
+                break
+            if proc.poll() is not None:
+                reason = "native exit"
+                break
+            if (root / "STOP").exists():
+                reason = "explicit stop"
+                break
+            if now >= due:
+                due = now + 5
+                record()
+            sleep(0.25)
+    finally:
+        try:
+            running = proc.poll() is None
+            if running:
+                proc.kill()
+            # CPython 3.14.11 on Windows sets returncode inside kill() if
+            # TerminateProcess was denied because the child already exited.
+            requested = running and proc.returncode is None and supported_shutdown()
+            code = proc.wait(timeout=5)
+            if reason == "explicit stop" and not (
+                requested and code == proc.returncode == proc.poll() == 1
+            ):
+                reason = "native exit"
+            if reason in ("explicit stop", "native exit"):
+                record()
+        except Exception:
+            reason = "shutdown error"
+            raise
+        finally:
+            inbox.put(None)
+            r.event(
+                root,
+                status="partial",
+                reason=reason,
+                elapsed=clock() - start,
+                sample_errors=errors,
+                exit_code=proc.poll(),
+                pid=proc.pid,
+            )
+    return reason
