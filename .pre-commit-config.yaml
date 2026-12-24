@@ -42,4 +42,4 @@ repos:
         entry: hatch run pytest -q test_sql_style.py
         language: system
         pass_filenames: false
-        files: ^(migrations|test_sql_style)\.py$
+        files: ^(migrations|history|statements|test_sql_style)\.py$

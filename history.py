@@ -24,12 +24,10 @@ def open_db(path):
 
 def identify(db, profile, data, now):
     stream, ns, proof = data["stream"], data["at"], data["link"]
-    db.execute(
-        "insert into profiles values (?,?) on conflict(profile) do nothing", (profile, proof)
-    )
+    db.execute(queries.INSERT_INTO_PROFILES, (profile, proof))
     if proof:
         row = db.execute(
-            "update profiles set proof=? where profile=? and (proof is null or proof=?)",
+            queries.UPDATE_PROFILES,
             (proof, profile, proof),
         )
         require(row.rowcount == 1, "contributor proof changed")
@@ -42,12 +40,11 @@ def identify(db, profile, data, now):
         require(len(hits) == 1 and hits[0][1] == profile, "ambiguous occurrence")
         game = hits[0][0]
         if proof:
-            db.execute("update matches set quality='linked' where id=?", (game,))
+            db.execute(queries.UPDATE_MATCHES, (game,))
         return game
     quality = "linked" if proof else "unlinked"
     return db.execute(
-        """insert into matches(profile,stream,occurred,ingested,basis,quality,parser)
-           values (?,?,?,?,'final_packet_utc_ns',?,1) returning id""",
+        queries.INSERT_INTO_MATCHES,
         (profile, stream, ns, now, quality),
     ).fetchone()[0]
 
@@ -61,7 +58,7 @@ def save(db, profile, data, source):
         game = identify(db, profile, data, now)
         merge(db, game, data)
         db.execute(
-            "insert into receipts values (?,?,?,1,?) on conflict do nothing",
+            queries.INSERT_INTO_RECEIPTS,
             (game, digest, source, now),
         )
     return game
@@ -79,8 +76,7 @@ def merge(db, game, data):
             continue
         reason = None if value is not None else "unchecked" if key in FIELDS[-3:] else "absent"
         db.execute(
-            """insert into fields values (?,?,?,?) on conflict(game,metric)
-               do update set amount=excluded.amount, reason=excluded.reason""",
+            queries.INSERT_INTO_FIELDS,
             (game, key, value, reason),
         )
     existing = {
@@ -91,8 +87,7 @@ def merge(db, game, data):
             require(state == "unknown" or (state, score) == existing[category], "award conflict")
             continue
         db.execute(
-            """insert into cards values (?,'last',?,?,?) on conflict(game,phase,category)
-               do update set outcome=excluded.outcome,score=excluded.score""",
+            queries.INSERT_INTO_CARDS,
             (game, category, state, score),
         )
 

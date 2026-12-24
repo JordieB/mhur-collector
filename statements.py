@@ -38,3 +38,33 @@ DETAIL = """select
 from fields
 where game = ?
 """
+
+INSERT_INTO_PROFILES = """insert into profiles values (?, ?) on conflict (profile) do nothing
+"""
+
+UPDATE_PROFILES = """update profiles set proof = ?
+where profile = ? and (proof is null or proof = ?)
+"""
+
+INSERT_INTO_RECEIPTS = """insert into receipts values (?, ?, ?, 1, ?) on conflict do nothing
+"""
+
+INSERT_INTO_FIELDS = """insert into fields values (?, ?, ?, ?) on conflict (game, metric)
+do update set amount = excluded.amount, reason = excluded.reason
+"""
+
+INSERT_INTO_CARDS = """insert into cards values (?, 'last', ?, ?, ?) on conflict (
+    game, phase, category
+)
+do update set outcome = excluded.outcome, score = excluded.score
+"""
+
+UPDATE_MATCHES = """update matches set quality = 'linked'
+where id = ?
+"""
+
+INSERT_INTO_MATCHES = """insert into matches (
+    profile, stream, occurred, ingested, basis, quality, parser
+)
+values (?, ?, ?, ?, 'final_packet_utc_ns', ?, 1) returning id
+"""
