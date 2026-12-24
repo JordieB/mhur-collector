@@ -241,3 +241,33 @@ def continuity(root, proof, stats):
             "uncorroborated projection summary",
         )
     stats["truncated"] = total
+
+
+def run(source, side, project=None):
+    side_sha = o.sha(side)
+    scope = o.Scope.read(side)
+    if source.is_dir():
+        require(project is None, "project requires raw file")
+        proof = {}
+        try:
+            hits, stats = locate(o.journal(source, scope, proof), scope)
+            continuity(source, proof, stats)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            hits = []
+            reason = str(exc) if type(exc) is ValueError else "invalid journal provenance"
+            stats = dict(
+                owned=None, truncated=None, gap=reason + ", reproject to a fresh directory"
+            )
+    else:
+        raw_sha = o.sha(source)
+        if project:
+            o.store(source, scope, project)
+        counts = o.counters()
+        with source.open("rb") as src:
+            head, scale = r.header(src)
+            hits, stats = locate((entry for _, entry in o.blocks(src, scale, scope, counts)), scope)
+        require(o.sha(source) == raw_sha, "source changed")
+        stats.update(counts, raw_sha256=raw_sha)
+    require(o.sha(side) == side_sha, "ownership log changed")
+    stats.update(ownership_sha256=side_sha)
+    return report(hits, stats, scope)
