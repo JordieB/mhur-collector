@@ -26,7 +26,7 @@ def invoke(root, *commands):
         timeout=8,
     )
     assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout)
+    return result.stdout if "--text" in commands else json.loads(result.stdout)
 
 
 def test_away_from_sources(tmp_path):
@@ -117,3 +117,17 @@ def test_profile_error_is_local(tmp_path, capsys):
     assert "profile" in capsys.readouterr().err
     assert launch.run([*args, "a", "--pending-bytes", "10"]) == 3
     assert "pending" in capsys.readouterr().err
+
+
+def test_human_view(tmp_path):
+    from test_example import example
+
+    example(tmp_path)
+
+    def read(*args):
+        return invoke(tmp_path, *args, "--text")
+
+    view = read("summary", "--from-utc", "2026-01-01T00:00:00Z")
+    assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view and "2026-01-01" in view
+    assert "unavailable" in read("summary", "--until-utc", "2024-01-01T00:00:00Z")
+    assert "own 4" in read("detail", "1")

@@ -12,6 +12,7 @@ import retention
 import watch
 import sqlite3
 
+import readout
 import history
 from framing import require
 
@@ -33,8 +34,9 @@ def register(sub):
             cmd.add_argument("--pending-bytes", type=int, default=1048576)
             cmd.add_argument("--pending-seconds", type=int, default=86400)
         else:
-            cmd.add_argument("--from-ns", type=int, default=0)
-            cmd.add_argument("--until-ns", type=int, default=2**63 - 1)
+            cmd.add_argument("--from-ns", "--from-utc", type=readout.bound, default=0)
+            cmd.add_argument("--text", action="store_true")
+            cmd.add_argument("--until-ns", "--until-utc", type=readout.bound, default=2**63 - 1)
             cmd.add_argument("--phase", choices=["last"], default="last")
             cmd.add_argument("--category", choices=history.CATEGORIES)
         if action == "detail":
@@ -78,7 +80,11 @@ def operate(args, lock, doctor):
     if args.command in ("history", "detail", "summary"):
         require(path.is_file(), "no history")
         outbox.prepare(home)
-        print(json.dumps(query(path, args), allow_nan=False))
+        result = query(path, args)
+        if args.text:
+            readout.display(result, args)
+        else:
+            print(json.dumps(result, allow_nan=False))
         return 0
     require(
         0 < args.pending_seconds <= 2592000 and 0 < args.pending_bytes <= 256000000,

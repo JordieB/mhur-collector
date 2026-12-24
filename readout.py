@@ -1,0 +1,63 @@
+"""Human-readable presentation of the same filtered history snapshot."""
+
+import datetime as dt
+
+
+def bound(value):
+    if value.isdecimal():
+        return int(value)
+    stamp = dt.datetime.fromisoformat(value)
+    if stamp.utcoffset() != dt.timedelta():
+        raise ValueError("use UTC Z or +00:00")
+    return int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
+
+
+def utc(ns):
+    return (
+        dt.datetime.fromtimestamp(ns // 10**9, dt.UTC).strftime("%Y-%m-%d %H:%M:%S")
+        + f".{ns % 10**9:09}Z"
+    )
+
+
+def ratio(a, b):
+    return f"{a}/{b} ({a / b:.1%})" if b else "unavailable (0/0)"
+
+
+def display(result, args):
+    start = utc(args.from_ns) if args.from_ns else "beginning"
+    stop = utc(args.until_ns) if args.until_ns < 2**63 - 1 else "present"
+    print(args.profile, "| Last Phase |", args.category or "all categories")
+    print(f"UTC [{start}, {stop})")
+    if "summary" in result:
+        s = result["summary"]
+        print(
+            "Completed",
+            s["completed"],
+            "eligible",
+            s["eligible"],
+            "eligibility unknown",
+            s["unknown_eligibility"],
+        )
+        print(
+            "Positive",
+            s["positive"],
+            "negative",
+            s["negative"],
+            "unknown",
+            s["unknown"],
+            "own cards",
+            s["cards"],
+        )
+        print(
+            "Appearance",
+            ratio(s["positive"], s["resolved"]),
+            "coverage",
+            ratio(s["resolved"], s["eligible"]),
+        )
+    for game in result.get("history", [result] if args.command == "detail" else []):
+        print("#", game["id"], utc(game["ns"]), game["quality"], game["eligibility"])
+        for key, (state, score) in game["cards"].items():
+            print(" ", key, state, score if score is not None else "")
+        if args.command == "detail":
+            for key, metric in game["fields"].items():
+                print(" ", key, metric["reason"] or metric["value"], metric["unit"])
