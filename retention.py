@@ -92,3 +92,53 @@ def record(raw, num, scale, local):
         transport="udp" if frame[23] == 17 else "tcp",
         ethernet=base64.b64encode(frame).decode("ascii"),
     )
+
+
+def event(root, **detail):
+    item = dict(at_ns=time.time_ns(), **detail)
+    publish(
+        root / ("event-" + str(item["at_ns"]) + "-" + uuid.uuid4().hex + ".json"), encoded(item)
+    )
+
+
+def boundaries(root):
+    # Include orphan sinks left by a crash between data and checkpoint publication.
+    spans = set()
+    for path in root.iterdir():
+        if path.suffix not in (".checkpoint", ".pcapng", ".jsonl"):
+            continue
+        first, last = map(int, path.stem.split("-"))
+        check(1 <= first <= last and path.stem == f"{first:09d}-{last:09d}", "invalid range name")
+        if path.suffix == ".checkpoint":
+            cp = json.loads(path.read_bytes())
+            check(
+                (cp["first"], cp["last"], cp["count"]) == (first, last, last - first + 1),
+                "invalid checkpoint boundary",
+            )
+        spans.add((first, last))
+    previous = 0
+    for first, last in sorted(spans):
+        check(first > previous, "overlapping existing ranges")
+        previous = last
+    return dict(sorted(spans))
+
+
+def finalize(root, out):
+    path = root / "summary.json"
+    data = encoded(out)
+    if not path.exists() or path.read_bytes() == data:
+        publish(path, data)
+        return
+    original = path.read_bytes()
+    prior = json.loads(original)
+    if out["status"] == "partial" and prior["records_seen"] >= out["records_seen"]:
+        event(root, status="interrupted", attempt=out)
+        return
+    check(
+        prior["status"] == "partial" and prior["records_seen"] <= out["records_seen"],
+        "cannot supersede verified or longer summary",
+    )
+    publish(root / ("summary-history-" + digest(original) + ".json"), original)
+    tmp = root / ("summary-" + uuid.uuid4().hex + ".part")
+    publish(tmp, data)
+    os.replace(tmp, path)
