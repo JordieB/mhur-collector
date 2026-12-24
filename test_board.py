@@ -24,13 +24,13 @@ def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3):
     board, size = encode(rows, 0, personal_count)
     word |= board << start
     p = start + size
-    word |= (personal & ((1 << 848) - 1)) << (p - 16)
-    roster = p + 832
+    word |= (personal & ((1 << 880) - 1)) << (p - 16)
+    roster = p + 864
     word = put(word, roster, 16, 8)
     for i, value in enumerate(ids):
         word = put(put(word, roster + 17 + i * 217, 32, 19), roster + 49 + i * 217, 152, value)
-    word |= (personal >> 848) << (roster + 16 + 8 * 217)
-    return word, roster + 16 + 8 * 217 + bits - 848
+    word |= (personal >> 880) << (roster + 16 + 8 * 217)
+    return word, roster + 16 + 8 * 217 + bits - 880
 
 
 def pair(data):
@@ -47,3 +47,16 @@ def pair(data):
 
 def test_personal_tables_survive_profile_insertion():
     assert results_v3.extract(*pair(message()))["values"]["place"] == 2
+
+
+def test_linked_profile():
+    import board
+    import pytest
+
+    parts, x, n, p, rank, q, rating = pair(message())
+    z = p - 185 - 224 * 4
+    link, slot = board.contributor(x, n, p, q, z)
+    assert slot == 3 and len(link) == 64
+    for offset in (58, 74, 75, 107, 75 + 216, 75 + 216 + 32 + 16, z - 296, q - 32 - 8 * 217):
+        with pytest.raises(ValueError):
+            board.contributor(x ^ (1 << offset), n, p, q, z)
