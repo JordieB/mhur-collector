@@ -191,3 +191,57 @@ def commit(root, head, rows, spans=None):
         cp["faults"] = faults
 
     return cp
+
+
+def audit(root):
+    """Review both independent copies without modifying them."""
+    gaps = []
+    report = {"status": "partial"}
+    total = 0
+    prev = 0
+    checkpoints = []
+    for cpfile in sorted(root.glob("*.checkpoint")):
+        try:
+            cp = json.loads(cpfile.read_bytes())
+            check(
+                all(k in cp for k in ("first", "last", "count", "pcapng", "jsonl"))
+                and cp["last"] - cp["first"] + 1 == cp["count"],
+                "invalid checkpoint",
+            )
+        except ValueError, TypeError, KeyError, OSError:
+            gaps.append("bad checkpoint " + cpfile.name)
+            continue
+        checkpoints.append(cp)
+        if cp["first"] != prev + 1:
+            gaps.append("discontinuity before " + cpfile.stem)
+        prev = cp["last"]
+        total += cp["count"]
+        for ext in ("pcapng", "jsonl"):
+            p = cpfile.with_suffix("." + ext)
+            if not p.exists() or digest(p.read_bytes()) != cp[ext]:
+                gaps.append(p.name)
+    for ext in ("*.pcapng", "*.jsonl"):
+        for p in root.glob(ext):
+            if not p.with_suffix(".checkpoint").exists():
+                gaps.append("uncheckpointed " + p.name)
+    summary = root / "summary.json"
+    if not summary.exists():
+        gaps.append("no final summary")
+    else:
+        try:
+            report = json.loads(summary.read_bytes())
+            gaps.extend(report["gaps"])
+            if (
+                report["checkpoint_digest"] != digest(encoded(checkpoints))
+                or report["persisted"] != total
+            ):
+                gaps.append("checkpoint mismatch")
+        except ValueError, TypeError, KeyError, OSError:
+            gaps.append("bad summary")
+    return dict(
+        status="partial" if gaps or not summary.exists() else report["status"],
+        checkpointed=total,
+        gaps=gaps,
+        interruption_events=len(list(root.glob("event-*"))),
+        orphan_parts=len(list(root.glob("*.part"))),
+    )
