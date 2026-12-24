@@ -93,3 +93,23 @@ def test_write_fault(tmp_path):
     with closing(history.open_db(path)) as db:
         assert not db.execute("select * from fields").fetchall()
         assert not db.execute("select * from matches").fetchall()
+
+
+def test_rating_missing_reasons(tmp_path):
+    from test_board import pair, message
+    from occurrence import completion
+    from leaderboard import put
+
+    args = list(pair(message()))
+    _, x, n, p, rank, q, rating = args
+    row = q + 96 * [r[0] for r in rating].index(10)
+    altered = put(put(x, row, 32, 32), row + 32, 32, 0xC0800000)
+    data = completion(args[0], altered, n)
+    assert data is not None
+    with closing(history.open_db(tmp_path / "db")) as db:
+        history.save(db, "p", dict(data, stream="f" * 64, at=100), "watch")
+        details = history.report(db, "p")["history"][0]["fields"]
+        from collector import LABELS
+
+        assert details[LABELS[32]]["reason"] == "unchecked"
+        assert details[LABELS[33]]["reason"] == "absent"

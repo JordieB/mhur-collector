@@ -3,6 +3,7 @@
 from hashlib import sha256
 
 import board
+from collector import LABELS
 import results_v3 as parser
 
 
@@ -10,12 +11,19 @@ def completion(parts, x, n, note=None):
     valid = []
     for args in parser.pairs(parts, x, n):
         try:
-            fields = parser.extract(*args)["values"]
+            parsed = parser.extract(*args)
+            fields = parsed["values"]
+            present = {LABELS.get(row[0]) for row in args[-1]}
+            unchecked = [k for k in parsed["reasons"] if k in present or k not in LABELS.values()]
         except ValueError:
             continue
         link, cards, supported = board.evaluate(*args)
         if fields["place"] is not None or link:
-            valid.append(dict(values=fields, link=link, cards=cards, supported=supported))
+            valid.append(
+                dict(
+                    values=fields, link=link, cards=cards, supported=supported, unchecked=unchecked
+                )
+            )
     if len(valid) == 1:
         return valid[0]
     if note:

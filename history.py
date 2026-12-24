@@ -74,7 +74,9 @@ def merge(db, game, data):
         if old_values.get(key) is not None:
             require(value is None or value == old_values[key], "personal conflict")
             continue
-        reason = None if value is not None else "unchecked" if key in FIELDS[-3:] else "absent"
+        reason = (
+            None if value is not None else "unchecked" if key in data["unchecked"] else "absent"
+        )
         db.execute(
             queries.INSERT_INTO_FIELDS,
             (game, key, value, reason),
@@ -95,7 +97,9 @@ def merge(db, game, data):
 def validate(profile, data, source):
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,32}", profile), "local profile required")
     require(source in ("watch", "raw", "journal"), "bad origin")
-    require(set(data) == {"at", "stream", "link", "values", "cards", "supported"}, "shape")
+    require(
+        set(data) == {"at", "stream", "link", "values", "cards", "supported", "unchecked"}, "shape"
+    )
     for key in ("stream", "link"):
         if key == "link" and data[key] is None:
             continue
@@ -103,6 +107,12 @@ def validate(profile, data, source):
             isinstance(data[key], str) and re.fullmatch("[a-f0-9]{64}", data[key]), "bad digest"
         )
     require(type(data["at"]) is int and 0 < data["at"] < 2**63, "event time")
+    require(
+        isinstance(data["unchecked"], list)
+        and len(data["unchecked"]) <= len(FIELDS)
+        and set(data["unchecked"]) <= set(FIELDS),
+        "bad reason",
+    )
     values = data["values"]
     require(set(values) == set(FIELDS), "personal fields")
     require(values["place"] is not None or data["link"], "no completion")
