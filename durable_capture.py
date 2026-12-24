@@ -83,3 +83,65 @@ def current(meta):
     ]
     require(ips == [meta["ip"]], "interface address changed")
     return resolve(meta)
+
+
+def endpoints():
+    # x64 Windows UDP_TABLE_OWNER_MODULE rows include creation time. Only
+    # local address, port, PID and creation time are read from the OS table.
+    require(ct.sizeof(ct.c_void_p) == 8, "requires x64")
+    rows = []
+    for af, width, port, pid, created in ((2, 160, 4, 8, 16), (23, 176, 20, 24, 32)):
+        buf = ct.create_string_buffer(262144)
+        size = ct.c_ulong(len(buf))
+        require(
+            ct.windll.iphlpapi.GetExtendedUdpTable(buf, ct.byref(size), False, af, 2, 0) == 0,
+            "UDP metadata unavailable",
+        )
+        count = struct.unpack_from("<I", buf)[0]
+        require(8 + count * width <= size.value <= len(buf), "UDP table layout")
+        for p in range(8, 8 + count * width, width):
+            addr = str(ipaddress.ip_address(bytes(buf[p : p + (4 if af == 2 else 16)])))
+            rows.append(
+                (
+                    af,
+                    addr,
+                    struct.unpack_from(">H", buf, p + port)[0],
+                    struct.unpack_from("<I", buf, p + pid)[0],
+                    struct.unpack_from("<Q", buf, p + created)[0],
+                )
+            )
+    return rows
+
+
+def scope(meta):
+    current(meta)
+    rows = endpoints()
+    local = meta["ip"]
+    udp = {
+        p: t
+        for af, addr, p, pid, t in rows
+        if af == 2
+        and pid == meta["pid"]
+        and addr in (local, "0.0.0.0")
+        and t > 0
+        and sum(x[2] == p for x in rows) == 1
+    }
+    buf = ct.create_string_buffer(524288)
+    size = ct.c_ulong(len(buf))
+    require(
+        ct.windll.iphlpapi.GetExtendedTcpTable(buf, ct.byref(size), False, 2, 5, 0) == 0,
+        "TCP metadata unavailable",
+    )
+    tcp = {}
+    count = struct.unpack_from("<I", buf)[0]
+    require(count * 24 + 4 <= size.value <= len(buf), "TCP layout")
+    for p in range(4, 4 + 24 * count, 24):
+        state, a, lp, b, rp, pid = struct.unpack_from("<I4s4s4s4sI", buf, p)
+        if state == 5 and str(ipaddress.ip_address(a)) == local:
+            key = (
+                int.from_bytes(lp[:2], "big"),
+                str(ipaddress.ip_address(b)),
+                int.from_bytes(rp[:2], "big"),
+            )
+            tcp.setdefault(key, []).append(pid)
+    return udp, {k for k, v in tcp.items() if v == [meta["pid"]]}
