@@ -51,3 +51,15 @@ def test_completion_boundary():
     assert not run((x % (1 << q), q))
     small, width = body()
     assert not run((small | (small << width), 2 * width))
+
+
+def test_overlap_key():
+    from occurrence import Stream
+    def key(epoch):
+        stream = Stream()
+        a, b = packets()
+        flow = (12345, 30, epoch, b"peer", 42)
+        stream.push(flow, 10, a)
+        return stream.push(flow, 11, b)[0]["stream"]
+
+    assert key(1) == key(2)

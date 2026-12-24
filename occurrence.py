@@ -19,6 +19,11 @@ def completion(parts, x, n):
     return valid[0] if len(valid) == 1 else None
 
 
+def socket_identity(flow):
+    # The first sample after recording starts varies across overlapping inputs.
+    return flow[:2] + flow[3:] if isinstance(flow, tuple) else flow
+
+
 class Stream:
     def __init__(self):
         self.pending = {}
@@ -38,7 +43,9 @@ class Stream:
             match = completion(parts, x, n)
             if match:
                 sequence = parts[0][2]
-                stream = sha256(repr((flow, channel, sequence)).encode()).hexdigest()
+                stream = sha256(
+                    repr((socket_identity(flow), channel, sequence)).encode()
+                ).hexdigest()
                 matches.append(dict(match, stream=stream, at=ns))
         if len(channels) > 32:
             channels.clear()

@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 import time
+import re
 
 from collector import FIELDS
 from framing import require
@@ -52,6 +53,7 @@ def identify(db, profile, data, now):
 
 
 def save(db, profile, data, source):
+    validate(profile, data, source)
     now = time.time_ns()
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     with db:
@@ -96,3 +98,35 @@ def merge(db, game, data):
                do update set outcome=excluded.outcome,score=excluded.score""",
             (game, category, state, score),
         )
+
+
+def validate(profile, data, source):
+    require(re.fullmatch(r"[A-Za-z0-9_-]{1,32}", profile), "local profile required")
+    require(source in ("watch", "raw", "journal"), "bad origin")
+    require(set(data) == {"at", "stream", "link", "values", "cards"}, "shape")
+    for key in ("stream", "link"):
+        if key == "link" and data[key] is None:
+            continue
+        require(
+            isinstance(data[key], str) and re.fullmatch("[a-f0-9]{64}", data[key]), "bad digest"
+        )
+    require(type(data["at"]) is int and 0 < data["at"] < 2**63, "event time")
+    values = data["values"]
+    require(set(values) == set(FIELDS), "personal fields")
+    require(values["place"] is not None or data["link"], "no completion")
+    for metric, value in values.items():
+        if value is None:
+            continue
+        low, high = {
+            "place": (1, 24),
+            "ranked_points_delta": (-32_000_000, 32_000_000),
+        }.get(metric, (0, 100_000_000))
+        require(type(value) is int and low <= value <= high, "invalid personal value")
+    require(len(data["cards"]) == 4, "missing outcomes")
+    for state, score in data["cards"]:
+        require(state in ("own", "other", "no_result", "unknown"), "unknown state")
+        require(data["link"] or state == "unknown", "missing proof")
+        if state == "own":
+            require(type(score) is int and 0 <= score <= 0xFFFFFFFF, "own score")
+        else:
+            require(score is None, "unexpected score")

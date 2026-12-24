@@ -61,3 +61,35 @@ def test_facts(tmp_path):
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("update fields set amount=0 where metric='place'")
         assert db.execute("select sum(score) from cards").fetchone() == (127,)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"at": True},
+        {"stream": "z" * 64},
+        {"link": None},
+        {"cards": [("other", 1)] * 4},
+        {"cards": [("own", True)] * 4},
+        {"cards": [("own", None)] * 4},
+        {"extra": {}},
+    ],
+)
+def test_invalid(tmp_path, change):
+    with closing(history.open_db(tmp_path / "db")) as db:
+        with pytest.raises(ValueError):
+            history.save(db, "p", dict(sample(), **change), "watch")
+        assert not db.execute("select * from profiles").fetchall()
+
+
+def test_write_fault(tmp_path):
+    path = tmp_path / "db"
+    with closing(history.open_db(path)) as db:
+        db.execute(
+            "create temp trigger stop before insert on cards begin select raise(abort,'broken'); end"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            history.save(db, "p", sample(), "watch")
+    with closing(history.open_db(path)) as db:
+        assert not db.execute("select * from fields").fetchall()
+        assert not db.execute("select * from matches").fetchall()
