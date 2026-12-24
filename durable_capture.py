@@ -188,3 +188,70 @@ def command(meta, snapshot, seconds, budget):
         "-w",
         "-",
     ]
+
+
+def segment(root, meta, snap, deadline, budget, stop):
+    seconds = int(deadline - time.monotonic()) - 1
+    cmd = command(meta, snap, seconds, budget)
+    require(scope(meta) == snap and not stop(), "scope changed before launch")
+    start = time.time_ns()
+    identity_info = dict(
+        local=meta["ip"],
+        started_ns=start,
+        scope_sha256=r.digest(r.encoded(cmd)),
+        udp_count=len(snap[0]),
+        tcp_count=len(snap[1]),
+    )
+    root.mkdir()
+    r.publish(root / "identity.json", r.encoded(identity_info))
+    result = {}
+    with subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    ) as proc:
+
+        def pump():
+            try:
+                result.update(r.ingest(proc.stdout, root, identity_info, live=True))
+            except BaseException as exc:
+                result["error"] = type(exc).__name__
+
+        def halt():
+            if proc.poll() is None:
+                proc.kill()
+
+        timer = threading.Timer(max(0, deadline - time.monotonic()), halt)
+        worker = threading.Thread(target=pump, daemon=True)
+        reason = "unexpected exit"
+        try:
+            timer.start()
+            worker.start()
+            while proc.poll() is None and worker.is_alive():
+                if time.monotonic() >= deadline or stop():
+                    reason = "stop or deadline"
+                    break
+                if scope(meta) != snap:
+                    reason = "scope change"
+                    break
+                time.sleep(0.2)
+        finally:
+            halt()
+            timer.cancel()
+            proc.wait(timeout=3)
+            if worker.ident is not None:
+                worker.join(timeout=10)
+            r.event(
+                root,
+                status="partial",
+                reason=reason,
+                ended_ns=time.time_ns(),
+                exit_code=proc.returncode,
+                writer_finished=not worker.is_alive(),
+            )
+    require(
+        not worker.is_alive() and "error" not in result and "persisted" in result, "writer failure"
+    )
+    return reason, result["source_bytes"]
