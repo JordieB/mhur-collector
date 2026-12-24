@@ -98,3 +98,40 @@ def test_idle_rotate_and_resume(tmp_path, monkeypatch):
             "closed",
         ]
         assert not list(queue.root.iterdir())
+
+
+def test_status_transitions(monkeypatch, capsys):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    samples = iter([False, False, True, True, True, True, False, False, True])
+    reasons = iter(["ownership changed"] * 3 + ["scope lost", "stopped"])
+    seconds = iter([1, 2, 31, 32])
+    polls = []
+
+    def sample(meta):
+        if not next(samples):
+            raise ValueError
+        return {}, {}
+
+    def start(meta, ports):
+        polls.append("start")
+        return nullcontext()
+
+    monkeypatch.setattr(watch, "snapshot", sample)
+    monkeypatch.setattr(watch, "Feed", start)
+    monkeypatch.setattr(watch, "epoch", lambda *_: next(reasons))
+    monkeypatch.setattr(watch, "monotonic", lambda: next(seconds), raising=False)
+    watch.follow("player", Mock(), lambda delay: polls.append(delay) is None)
+    assert polls == [1, 1, "start", 1, "start", 1, "start", 1, "start", 1, 1, 1, "start"]
+    assert [line.split(".")[0] for line in capsys.readouterr().out.splitlines()] == [
+        "Idle",
+        "Watching owned game UDP",
+        "Gap: ownership changed",
+        "Watching owned game UDP",
+        "Gap: ownership changed",
+        "Watching owned game UDP",
+        "Gap: scope lost",
+        "Idle",
+        "Watching owned game UDP",
+    ]

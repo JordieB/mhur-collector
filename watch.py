@@ -4,7 +4,7 @@ from collections import deque
 import struct
 import subprocess
 import threading
-from time import time_ns
+from time import monotonic, time_ns
 import datetime as dt
 
 from owned import Scope
@@ -96,7 +96,6 @@ def epoch(meta, ports, feed, wait, emit):
     stream = Stream()
     scope = Scope()
     pending = deque()
-    print("Watching owned game UDP. Ctrl+C to stop.", flush=True)
     while True:
         stamp = time_ns()
         scope.add(
@@ -146,17 +145,31 @@ def follow(profile, queue, wait):
             flush=True,
         )
 
+    status = None
+    last_gap = None
+    warned_at = 0
     while True:
         try:
             meta, ports = snapshot(None)
         except ValueError, OSError, subprocess.SubprocessError, KeyError:
-            print("Idle. Waiting for verified ownership.", flush=True)
+            if status != "idle":
+                print("Idle. Waiting for verified ownership.", flush=True)
+                status = "idle"
+                last_gap = None
         else:
             queue.check_space()
             with Feed(meta, ports) as feed:
+                if status != "watching":
+                    print("Watching owned game UDP. Ctrl+C to stop.", flush=True)
+                    status = "watching"
                 reason = epoch(meta, ports, feed, wait, emit)
             if reason == "stopped":
                 break
-            print("Gap:", reason, flush=True)
+            now = monotonic()
+            if reason != last_gap or now - warned_at >= 30:
+                print("Gap:", reason, flush=True)
+                status = "gap"
+                last_gap = reason
+                warned_at = now
         if not wait(1):
             break
