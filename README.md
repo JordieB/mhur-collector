@@ -45,9 +45,9 @@ python -B durable_capture.py --authorized-game-session
 
 Scoped segments have their own storage format and do not use the continuous session replay command. Live behavior remains unverified.
 
-## Experimental leaderboard model
+## Personal history
 
-The model requires caller confirmation of phase, local slot and card presence. It does not automatically export cards or establish accuracy on unseen matches.
+See [setup, commands and recovery](history.md) to watch consecutive results and review experimental Last Phase awards. The caller-confirmed model remains available separately.
 
 ## Development
 

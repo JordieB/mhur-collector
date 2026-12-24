@@ -12,7 +12,7 @@ dependencies = ["pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.8", "pyright==
 
 [tool.hatch.envs.default.scripts]
 test = "python -B -m pytest --cov --cov-branch --cov-report=term-missing {args}"
-check = ["ruff check .", "ruff format --check .", "pyright", "vulture .", "mdformat --check README.md", "yamlfix --check .pre-commit-config.yaml", "yamllint .pre-commit-config.yaml", "pytest -q test_sql_style.py"]
+check = ["ruff check .", "ruff format --check .", "pyright", "vulture .", "mdformat --check README.md history.md", "yamlfix --check .pre-commit-config.yaml", "yamllint .pre-commit-config.yaml", "pytest -q test_sql_style.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["."]
