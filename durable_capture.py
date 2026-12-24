@@ -255,3 +255,34 @@ def segment(root, meta, snap, deadline, budget, stop):
         not worker.is_alive() and "error" not in result and "persisted" in result, "writer failure"
     )
     return reason, result["source_bytes"]
+
+
+def run():
+    require(r.digest(EXE.read_bytes()) == PIN, "dumpcap changed")
+    meta = identity()
+    directory = r.ROOT / ("session-" + uuid.uuid4().hex)
+    directory.mkdir(parents=True)
+    print(directory, flush=True)
+    stop = lambda: (directory / "STOP").exists()
+    deadline = time.monotonic() + LIMIT
+    budget = BUDGET
+    for i in range(64):
+        if stop() or time.monotonic() + 3 >= deadline or budget < 1048576:
+            break
+        snap = scope(meta)
+        if not any(snap):
+            break
+        root = directory / f"segment-{i:03d}"
+        reason, received = segment(root, meta, snap, deadline, budget, stop)
+        budget -= max(received, sum(p.stat().st_size for p in root.glob("*.pcapng"))) + r.MAX
+        if reason != "scope change" or not snap[0].items() <= scope(meta)[0].items():
+            break
+        r.event(directory, status="gap", reason="scope rotation", after_segment=i, lost_count=None)
+    r.event(directory, status="stopped", match_completeness="unknown")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--authorized-game-session", action="store_true", required=True)
+    ap.parse_args()
+    run()
