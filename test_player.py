@@ -149,3 +149,29 @@ def test_exact_time():
     for bad in ("2026-02-04", "2026-02-04T00:00:00.1234567890Z"):
         with pytest.raises(ValueError):
             readout.bound(bad)
+
+
+def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
+    import launch
+    import mhur
+    import watch
+
+    args = ["watch", "--accept-owned-udp", "--profile", "privatealias", "--local", str(tmp_path)]
+    monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
+    assert launch.run(args) == 3
+    path = tmp_path / "mhur-history" / "watch-debug.log"
+    console = capsys.readouterr()
+    assert "ERROR" in console.out and "doctor" in console.out
+    assert not console.err and "Npcap" not in console.out
+    assert "Npcap" in path.read_text() and "privatealias" not in path.read_text()
+    assert launch.run(["doctor"]) == 3
+    assert "Npcap" in capsys.readouterr().out
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+
+    def stop(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(watch, "follow", stop)
+    assert launch.run(args) == 0
+    assert "INFO Tracking stopped" in capsys.readouterr().out
+    assert "Npcap" not in path.read_text()

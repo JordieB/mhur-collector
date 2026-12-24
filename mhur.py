@@ -7,6 +7,7 @@ from pathlib import Path
 
 import continuous as capture
 import retention as r
+import watchlog
 
 
 def operation_lock(lock):
@@ -27,6 +28,9 @@ def doctor():
         "Npcap library": Path(r"C:\Windows\System32\Npcap\wpcap.dll").is_file(),
     }
     for name, ok in checks.items():
+        if watchlog.active:
+            watchlog.debug(f"{name}: {ok}")
+            continue
         print(name, "present" if ok else "missing or unsupported")
     return all(checks.values())
 

@@ -1,6 +1,6 @@
 """Foreground-only opt-in and private history controls."""
 
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 import os
 import json
@@ -10,6 +10,7 @@ import imports
 import outbox
 import retention
 import watch
+import watchlog
 import sqlite3
 
 import readout
@@ -94,20 +95,25 @@ def operate(args, lock, doctor):
     with (home / "writer.lock").open("a+b") as handle, closing(history.open_db(path)) as db:
         handle.seek(0)
         lock(handle)
-        queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
-        queue.retry(args.profile)
-        if args.command != "retry":
-            queue.check_space()
-        if args.command == "watch":
-            require(doctor(), "unsupported installation")
-            try:
+        watching = args.command == "watch"
+        with watchlog.session(home) if watching else nullcontext():
+            if watching:
+                watchlog.show("Checking your setup. Press Ctrl+C to stop.")
+            queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
+            queue.retry(args.profile)
+            if args.command != "retry":
+                queue.check_space()
+            if args.command == "watch":
+                if not doctor():
+                    watchlog.show("Setup needs attention. Run doctor and check the guide.", "ERROR")
+                    return 3
+                watchlog.debug("Startup checks passed")
                 watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None)
-            except KeyboardInterrupt:
-                print("Watch stopped. Pending work retries at next startup.")
-        elif args.command == "import-history":
-            print(json.dumps(imports.replay(args.source, args.ownership, args.profile, queue)))
-        else:
-            print("Pending results recovered.")
+                watchlog.show("Tracking stopped.")
+            elif args.command == "import-history":
+                print(json.dumps(imports.replay(args.source, args.ownership, args.profile, queue)))
+            else:
+                print("Pending results recovered.")
     return 0
 
 
@@ -116,7 +122,20 @@ def execute(args, lock, doctor):
 
     try:
         return operate(args, lock, doctor)
-    except (ValueError, OSError, sqlite3.Error) as exc:
+    except KeyboardInterrupt:
+        if args.command != "watch":
+            raise
+        watchlog.show("Tracking stopped. An unfinished match may be missed.")
+        return 0
+    except Exception as exc:
+        if args.command == "watch":
+            watchlog.show(
+                "Tracking stopped. Check free space, your profile and game setup, then try again.",
+                "ERROR",
+            )
+            return 3
+        if not isinstance(exc, (ValueError, OSError, sqlite3.Error)):
+            raise
         print(
             "Operation paused; possible gap.",
             type(exc).__name__,

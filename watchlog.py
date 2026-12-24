@@ -12,6 +12,7 @@ def show(message, level="INFO"):
 
 LIMIT = 1_048_576
 HEADER = b"MHUR watch diagnostics v1\n"
+active = False
 _stream = None
 
 
@@ -27,7 +28,8 @@ def unavailable():
 
 @contextmanager
 def session(home):
-    global _stream
+    global _stream, active
+    active = True
     path = home / "watch-debug.log"
     stream = None
     try:
@@ -45,8 +47,16 @@ def session(home):
             _stream = stream
         except OSError, ValueError:
             unavailable()
-        yield
+        try:
+            yield
+        except KeyboardInterrupt:
+            debug("Stopped by player")
+            raise
+        except Exception as exc:
+            debug(f"watch failed: {type(exc).__name__}")
+            raise
     finally:
+        active = False
         _stream = None
         if stream is not None:
             try:
