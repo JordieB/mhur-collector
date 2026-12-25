@@ -7,7 +7,7 @@ from collector import LABELS
 import results_v3 as parser
 
 
-def completion(parts, x, n, note=None):
+def completion(parts, x, n, note=None, issues=None):
     valid = []
     for args in parser.pairs(parts, x, n):
         try:
@@ -15,9 +15,13 @@ def completion(parts, x, n, note=None):
             fields = parsed["values"]
             present = {LABELS.get(row[0]) for row in args[-1]}
             unchecked = [k for k in parsed["reasons"] if k in present or k not in LABELS.values()]
-        except ValueError:
+            if issues is not None:
+                issues.extend(f"{key}: {reason}" for key, reason in parsed["reasons"].items())
+        except ValueError as exc:
+            if issues is not None:
+                issues.append(str(exc))
             continue
-        link, cards, supported = board.evaluate(*args)
+        link, cards, supported = board.evaluate(*args, issues=issues)
         if fields["place"] is not None or link:
             valid.append(
                 dict(
@@ -26,6 +30,8 @@ def completion(parts, x, n, note=None):
             )
     if len(valid) == 1:
         return valid[0]
+    if issues is not None:
+        issues.append("ambiguous completion" if valid else "insufficient evidence")
     if note:
         note("ambiguous_completion" if valid else "insufficient_evidence")
     return None
@@ -62,14 +68,15 @@ class Stream:
         packet = (proof if recorder else ns, ns / 1e9, payload)
         matches = []
         for channel, parts, x, n in parser.messages([packet], channels, self.note):
-            match = completion(parts, x, n, self.note)
+            issues = [] if recorder else None
+            match = completion(parts, x, n, self.note, issues)
             if match or (recorder and next(parser.pairs(parts, x, n), None)):
                 sequence = parts[0][2]
                 stream = sha256(
                     repr((socket_identity(flow), channel, sequence)).encode()
                 ).hexdigest()
                 if recorder:
-                    recorder.result(flow, channel, parts, x, n, stream, match)
+                    recorder.result(flow, channel, parts, x, n, stream, match, issues)
                 if match:
                     matches.append(dict(match, stream=stream, at=ns))
         if len(channels) > 32:

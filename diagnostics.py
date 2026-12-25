@@ -168,8 +168,8 @@ class Recorder:
         j = bisect.bisect_left(scope.times, ns)
         return ns, scope.times[j - 1], scope.times[j]
 
-    def result(self, flow, channel, parts, x, n, stream, match):
-        prediction: dict = dict(status="abstained")
+    def result(self, flow, channel, parts, x, n, stream, match, issues):
+        prediction: dict = dict(status="abstained", issues=sorted(set(issues)), parser=2)
         if match:
             prediction.update(
                 status="completed",

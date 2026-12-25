@@ -160,7 +160,7 @@ def extract(parts, x, n, p, rank, q, rating):
         source[label] = dict(table="rating", key=k, **at(parts, q + 96 * i + 32))
     try:
         require(
-            not (b.keys() - old.LABELS.keys() - RATING_AUX - {18, 19, 28, 1000, 1001}),
+            not (b.keys() - old.LABELS.keys() - RATING_AUX),
             "unverified Rating category",
         )
         require(

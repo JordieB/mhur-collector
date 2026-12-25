@@ -73,18 +73,22 @@ def contributor(x, n, p, q, z):
 UNKNOWN = ("unknown", None)
 
 
-def evaluate(parts, x, n, p, rank, q, rating):
+def evaluate(parts, x, n, p, rank, q, rating, issues=None):
     unknown = [UNKNOWN] * 4
     size = 185 + 224 * 8
     start = p - size
     try:
         link, slot = contributor(x, n, p, q, start)
-    except ValueError:
+    except ValueError as exc:
+        if issues is not None:
+            issues.append(str(exc))
         return None, unknown, False
     try:
         offset, rows = locate(u(x, start, size), size, u(x, 58, 16), len(rank))
         require(offset == 0 and len(rows) == 8, "unsupported board")
-    except ValueError:
+    except ValueError as exc:
+        if issues is not None:
+            issues.append(str(exc))
         return link, unknown, False
     personal = {key: value for key, value, _ in rating}
     # A missing rating metric must not hide a contradicting ranked row.
@@ -104,6 +108,17 @@ def evaluate(parts, x, n, p, rank, q, rating):
             or (score == prior_score and ref != previous)
             or (metric is not None and (score < metric or (ref == slot and score != metric)))
         ):
+            if issues is not None:
+                reason = (
+                    "zero"
+                    if not score
+                    else "range"
+                    if score > 0x7FFFFFFF
+                    else "repeat"
+                    if score == prior_score and ref != previous
+                    else "personal disagreement"
+                )
+                issues.append(f"last card {index}: {reason}")
             outcomes.append(UNKNOWN)
         elif ref == slot:
             outcomes.append(("own", score))

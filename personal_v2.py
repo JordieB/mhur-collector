@@ -1,6 +1,6 @@
 from framing import require, u, signed
 
-RATING_AUX = {10, 11, 12, 13, 14, 15, 16, 17, 26}
+RATING_AUX = {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 26, 28, 1000, 1001}
 
 
 def total(x, n, q, rating):

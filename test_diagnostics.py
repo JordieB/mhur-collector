@@ -134,6 +134,12 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
     for record in records:
         assert all(a < ns <= b for ns, a, b, _, _ in record["parts"])
         assert len(record["parts"]) == 2
+        if record["prediction"]["status"] == "abstained":
+            assert "profile count" in record["prediction"]["issues"]
+            assert any(
+                code.startswith("place: unchecked ranked sum")
+                for code in record["prediction"]["issues"]
+            )
         assert "192.0.2.1" not in str(record)
     assert len(list((home / "pending").glob("*.failed"))) == 1
 
