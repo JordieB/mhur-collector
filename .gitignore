@@ -41,3 +41,7 @@ pending/
 mhur-history/
 writer.lock
 *.sqlite-*
+
+dist/
+build/
+*.egg-info/

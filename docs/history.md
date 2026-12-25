@@ -5,17 +5,21 @@ Use a separate local alias for each account. Run these commands from the source 
 With Hatch and CPython 3.14 installed, run the example from the checkout. It creates a temporary database, feeds synthetic packets through the isolated launcher twice, removes the temporary inputs and reads the result from another process. Closing the example removes the temporary database. It never opens a game or adapter.
 
 ```powershell
-hatch run python -B test_example.py
+
+hatch run python -B tests/test_example.py
+
 ```
 
 Expect four completed matches, three own cards, two positive matches, one negative and one unknown. The resolved appearance rate is 2/3 and coverage is 3/4.
 
 ## Watch a session
 
-Use the [recording prerequisites](README.md#requirements) on Windows. Only start with permission to observe the local game's UDP traffic. Launch once in a foreground terminal before or during play. Keep it open as you play. You can leave the Leaderboard closed.
+Use the [recording prerequisites](../README.md#requirements) on Windows. Only start with permission to observe the local game's UDP traffic. Launch once in a foreground terminal before or during play. Keep it open as you play. You can leave the Leaderboard closed.
 
 ```powershell
+
 python -I -S -B launch.py watch --profile p1 --accept-owned-udp
+
 ```
 
 “Waiting” appears once while the watcher looks for your game and checks that only the game owns the connection. “Tracking started” or “Tracking resumed” means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. A saved result can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
@@ -27,9 +31,13 @@ The adapter uses the pinned executable and a host and port filter. Only inbound 
 ## Review results
 
 ```powershell
+
 python -I -S -B launch.py history --profile p1 --text
+
 python -I -S -B launch.py detail 1 --profile p1 --text
+
 python -I -S -B launch.py summary --profile p1 --phase last --category kos --text --from-utc 2026-01-01T00:00:00Z
+
 ```
 
 Use an ID from `history` for `detail`. Add `--text` to see UTC instants and fractions, or omit it for JSON. `--from-utc` and `--until-utc` take UTC instants with a Z suffix and up to nine fractional digits. The default window is the whole profile. Use `--from-ns` inclusive and `--until-ns` exclusive for UTC epoch nanoseconds. The final message packet supplies event time. A null personal metric has a reason. Use the returned units and preserve the sign of the ranked change.
@@ -43,7 +51,9 @@ Read `positive / resolved` as the known appearance rate and `resolved / eligible
 Use `--diagnostics` only when you consent to retaining result data. Keep the parent folder private. On Windows the diagnostics folder inherits its permissions. Use the same account, parent folder and alias throughout.
 
 ```powershell
+
 python -I -S -B launch.py watch --profile p1 --accept-owned-udp --diagnostics
+
 ```
 
 Wait for **Backup verified** before playing. Under the writer lock the collector copies SQLite and any prior debug log into a new `mhur-history/before-*` directory before upgrades, log reset and pending retries. A failed backup stops startup. Keep these snapshots private. They persist separately from the temporary results.
@@ -55,7 +65,9 @@ The collector keeps fully assembled game result candidates in that same folder, 
 Press Ctrl+C, wait for shutdown and run the following command within 24 hours to apply the current decoder.
 
 ```powershell
+
 python -I -S -B launch.py reprocess-diagnostics --profile p1
+
 ```
 
 The JSON lists completed observations, personal results and reasons for missing evidence. An abstention leaves history alone. Repeating a successful run can fill gaps in the same match. Check `history` for the merged results. An empty results list means no available records for the alias. Open a new diagnostic watch only with consent.
@@ -67,7 +79,9 @@ The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning ma
 Import only trusted personal recordings with the matching original ownership log. `SOURCE` can be a closed device PCAPNG or its validated projected journal. Originals stay in place.
 
 ```powershell
+
 python -I -S -B launch.py import-history SOURCE --ownership OWNERSHIP --closed --profile p1
+
 ```
 
 The import counts observations before deduplication. Raw, journal and watch inputs use the same final packet time, socket creation epoch, channel and sequence. An eight-second retry window treats nearby retransmissions on that stream as one occurrence. Distinct sequences can carry identical scores. A known profile conflict stops the import before sealing the conflicting observation. Check your alias before retrying. Evidence conflicts during commit leave a pending record. An opaque, one-way contributor proof binds an alias when the profile link is available. This is an experimental consistency check. Unlinked completions use the selected alias and show their uncertainty.
@@ -79,7 +93,9 @@ The default parent is `%LOCALAPPDATA%` on Windows or the home directory elsewher
 Only minimized completed observations enter the pending directory. By default the watcher keeps packet data in memory. By default pending payloads have a 1,048,576-byte cap and a 24-hour retry window. Change these on writing commands with `--pending-bytes` and `--pending-seconds`. A smaller budget can pause collection after a storage fault. A shorter lifetime reduces the opportunity to recover missing writes.
 
 ```powershell
+
 python -I -S -B launch.py retry --profile p1
+
 ```
 
 Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `retry`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.

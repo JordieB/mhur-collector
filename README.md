@@ -4,7 +4,7 @@ An unofficial local collector and offline parser for MHUR personal match results
 
 ## Requirements
 
-Use CPython 3.14.11 on Windows x64 for recording. The supported game installation and Wi-Fi adapter must match the configuration in `durable_capture.py`. The recorder checks the pinned Wireshark dumpcap executable and requires Npcap. See [Wireshark](https://www.wireshark.org/) and [Npcap](https://npcap.com/) for installation and license information.
+Use CPython 3.14.11 on Windows x64 for recording. The supported game installation and Wi-Fi adapter must match the configuration in `src/mhur_collector/durable_capture.py`. The recorder checks the pinned Wireshark dumpcap executable and requires Npcap. See [Wireshark](https://www.wireshark.org/) and [Npcap](https://npcap.com/) for installation and license information.
 
 The project is licensed under [AGPL-3.0-only](LICENSE). Third-party software retains its own license terms.
 
@@ -47,7 +47,7 @@ Scoped segments have their own storage format and do not use the continuous sess
 
 ## Personal history
 
-See [setup, commands and recovery](history.md) to watch consecutive results and review experimental Last Phase awards. The caller-confirmed model remains available separately.
+See [setup, commands and recovery](docs/history.md) to watch consecutive results and review experimental Last Phase awards. The caller-confirmed model remains available separately.
 
 ## Development
 
@@ -60,3 +60,11 @@ hatch run pre-commit run --all-files
 ```
 
 Do not publish captures, screenshots, ownership logs or real result exports.
+
+## Project layout
+
+- `src/mhur_collector/` contains the installable collector and CLI.
+- `tests/` contains synthetic offline tests.
+- `docs/` contains operational guidance.
+
+Run `hatch run python -m mhur_collector --help` for the installed CLI.

@@ -39,7 +39,7 @@ repos:
         types: [yaml]
       - id: sqlite-schema
         name: SQLFluff SQLite format and lint
-        entry: hatch run pytest -q test_sql_style.py
+        entry: hatch run pytest -q tests/test_sql_style.py
         language: system
         pass_filenames: false
-        files: ^(migrations|history|statements|test_sql_style)\.py$
+        files: (migrations|history|statements|test_sql_style)\.py$
