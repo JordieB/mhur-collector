@@ -77,6 +77,11 @@ def operate(args):
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     sub = cli.add_subparsers(dest="command", required=True)
+    sub.add_parser("demo", help="Run a temporary synthetic offline example.")
+    capture_parser = sub.add_parser(
+        "capture", allow_abbrev=False, help="Record scoped game traffic."
+    )
+    capture_parser.add_argument("--authorized-game-session", action="store_true", required=True)
     sub.add_parser("doctor", help="Check installed files offline. No game or device access.")
     start = sub.add_parser(
         "start", allow_abbrev=False, help="Save private Wi-Fi traffic for up to 30 minutes."
@@ -109,6 +114,22 @@ def main(argv=None):
     player.register(sub)
     args = cli.parse_args(argv)
     try:
+        if args.command == "demo":
+            import tempfile
+            from . import demo
+
+            with tempfile.TemporaryDirectory() as directory:
+                previous = r.ROOT
+                try:
+                    r.ROOT = Path(directory)
+                    return demo.run(main)
+                finally:
+                    r.ROOT = previous
+        if args.command == "capture":
+            from . import durable_capture
+
+            durable_capture.run()
+            return 0
         if getattr(args, "player", False):
             return player.execute(args, operation_lock, doctor)
         if args.command == "doctor":

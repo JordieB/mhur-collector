@@ -161,7 +161,7 @@ def capture():
     worker = threading.Thread(target=tail, args=(raw, root, inbox), daemon=True)
     worker.start()
     print(root, flush=True)
-    print("After the match run in a second window: python -B launch.py stop", root.name, flush=True)
+    print("After the match run in a second window: mhur-collector stop", root.name, flush=True)
     start = time.monotonic()
     try:
         proc = subprocess.Popen(
