@@ -5,12 +5,12 @@ from test_synthetic_result import body
 import results_v3
 
 
-def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3):
-    ids = [100 + i for i in range(8)]
-    word = put(0, 58, 16, 8)
+def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3, count=8):
+    ids = [100 + i for i in range(count)]
+    word = put(0, 58, 16, count)
     pos = 75
     tail = 0
-    for slot in [i for i in reversed(range(8)) if i != owner] + [owner]:
+    for slot in [i for i in reversed(range(count)) if i != owner] + [owner]:
         word = put(put(word, pos, 32, 19), pos + 32, 152, ids[slot])
         tail = pos + 216
         for length in (3, 1):
@@ -27,11 +27,11 @@ def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3):
     p = start + size
     word |= (personal & ((1 << 880) - 1)) << (p - 16)
     roster = p + 864
-    word = put(word, roster, 16, 8)
+    word = put(word, roster, 16, count)
     for i, value in enumerate(ids):
         word = put(put(word, roster + 17 + i * 217, 32, 19), roster + 49 + i * 217, 152, value)
-    word |= (personal >> 880) << (roster + 16 + 8 * 217)
-    return word, roster + 16 + 8 * 217 + bits - 880
+    word |= (personal >> 880) << (roster + 16 + count * 217)
+    return word, roster + 16 + count * 217 + bits - 880
 
 
 def pair(data):
@@ -93,3 +93,22 @@ def test_missing_kos_check_rank_before_own():
 
     assert view(4)[1] == ("own", 4)
     assert view(19) == [("own", 123), ("unknown", None), ("other", None), ("other", None)]
+
+
+def test_roster_count_independent_of_phase_count():
+    import board
+
+    def read(count, winner):
+        return board.evaluate(*pair(message((winner, 10, 5, 6), owner=10, count=count)))
+
+    proof, cards, supported = read(11, 7)
+    assert (
+        proof
+        and supported
+        and cards == [("other", None), ("own", 4), ("other", None), ("other", None)]
+    )
+    assert read(11, 11) == (proof, [board.UNKNOWN] * 4, False)
+    data = message(owner=10, count=11)
+    parts, x, n, p, rank, q, rating = pair(data)
+    for offset in (58, q - 32 - 11 * 217, 75 + 32, q - 32 - 217 + 177):
+        assert board.evaluate(parts, x ^ (1 << offset), n, p, rank, q, rating)[0] is None

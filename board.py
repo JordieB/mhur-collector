@@ -7,10 +7,13 @@ from leaderboard import locate
 
 
 def contributor(x, n, p, q, z):
-    start = q - 32 - 217 * 8
-    require(start > p > z and q <= n and u(x, start, 16) == 8, "roster")
+    require(n >= 75 and q <= n, "short profile header")
+    count = u(x, 58, 16)
+    require(1 <= count <= 24, "profile count")
+    start = q - 32 - 217 * count
+    require(start > p > z and q <= n and u(x, start, 16) == count, "roster")
     slots = {}
-    for i in range(8):
+    for i in range(count):
         pos = start + 16 + 217 * i
         require(not u(x, pos, 1) and u(x, pos + 1, 32) == 19, "slot")
         require(not u(x, pos + 177, 40), "slot trailer")
@@ -26,10 +29,10 @@ def contributor(x, n, p, q, z):
         if token in slots and pos != start + 17 + 217 * slots[token]:
             profiles.append((pos, token))
     require(
-        len(profiles) == 8
+        len(profiles) == count
         and {token for _, token in profiles} == slots.keys()
         and profiles[0][0] == 75
-        and u(x, 58, 16) == 8,
+        and profiles[-1][0] < z,
         "profile equality",
     )
     found = []
@@ -50,7 +53,7 @@ def contributor(x, n, p, q, z):
                 not length and not u(x, boundary, 32) and not u(x, boundary + 41, 16),
                 "unexpected profile",
             )
-            if i < 7:
+            if i + 1 < count:
                 require(profiles[i + 1][0] == tail + 701, "profile spacing")
     require(len(found) == 1, "unlinked profile")
     return sha256(found[0].to_bytes(19, "little")).hexdigest(), slots[found[0]]
@@ -68,7 +71,7 @@ def evaluate(parts, x, n, p, rank, q, rating):
     except ValueError:
         return None, unknown, False
     try:
-        offset, rows = locate(u(x, start, size), size, 8, len(rank))
+        offset, rows = locate(u(x, start, size), size, u(x, 58, 16), len(rank))
         require(offset == 0 and len(rows) == 8, "unsupported board")
     except ValueError:
         return link, unknown, False
