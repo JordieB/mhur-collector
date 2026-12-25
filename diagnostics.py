@@ -1,6 +1,9 @@
 """Temporary, opt-in local result evidence. Assumes the history writer lock."""
 
 from contextlib import closing
+import json
+import hmac
+import watchlog
 import os
 import re
 import sqlite3
@@ -9,7 +12,7 @@ import uuid
 
 from framing import require
 from outbox import ordinary, validate_location
-from retention import digest, encoded
+from retention import encoded
 
 
 def preserve(home, db):
@@ -38,29 +41,39 @@ def preserve(home, db):
         require(check.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "bad backup")
 
 
-LIMIT = 8 * 1024 * 1024
+LIMIT = 8 * 1024 * 1024 - 1024
 
 
 class Cache:
-    def __init__(self, root):
+    def __init__(self, root, owner):
+        self.owner = owner
         validate_location(root)
         self.root = root
         self.cleanup()
+
+    def tag(self, stamp, blob):
+        return hmac.digest(self.owner, b"result/1:" + stamp.encode() + blob, "sha256").hex()
 
     def cleanup(self):
         ordinary(self.root, True)
         used = 0
         for path in self.root.iterdir():
             size = ordinary(path).st_size
+            if path.name == "health.json":
+                require(
+                    size <= 512 and json.loads(path.read_bytes()).get("kind") == "watch/1",
+                    "foreign status",
+                )
+                continue
             require(
                 size <= LIMIT and re.fullmatch(r"\d{1,12}-[a-f0-9]{64}\.json", path.name),
                 "unexpected evidence",
             )
             stamp, checksum = path.stem.split("-")
-            require(digest(path.read_bytes()) == checksum, "invalid checksum")
+            require(self.tag(stamp, path.read_bytes()) == checksum, "invalid checksum")
             if time.time() - int(stamp) >= 86400:
                 path.unlink()
-                print("WARNING Expired diagnostic removed.", flush=True)
+                watchlog.show("Expired diagnostic removed.", "WARNING")
             else:
                 used += size
         require(used <= LIMIT, "diagnostic limit")
@@ -69,7 +82,8 @@ class Cache:
     def save(self, record):
         blob = encoded(record)
         require(self.cleanup() + len(blob) <= LIMIT, "diagnostic storage full")
-        path = self.root / f"{int(time.time())}-{digest(blob)}.json"
+        stamp = str(int(time.time()))
+        path = self.root / f"{stamp}-{self.tag(stamp, blob)}.json"
         with path.open("xb") as stream:
             require(stream.write(blob) == len(blob), "short diagnostic write")
             stream.flush()
