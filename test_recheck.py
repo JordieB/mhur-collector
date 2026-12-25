@@ -83,3 +83,35 @@ def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monke
     assert launch.run(args) == 0
     output = capsys.readouterr()
     assert json.loads(output.out)["results"] == [] and "Expired" in output.err
+
+
+def test_abstain_only_on_authenticated_structural_failure(tmp_path):
+    from test_player import invoke
+    from pathlib import Path
+    from hashlib import sha256
+
+    record, _ = observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    home = tmp_path / "mhur-history"
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        cache = diagnostics.Cache(root, outbox.Queue(home, db).owner)
+        a, b = record["parts"]
+        for bad in [[4, 3, 9, b[3], b[4]], [6, 3, 9, b[3], 0]]:
+            cache.save(dict(record, parts=[a, bad], at=bad[0]))
+
+    def snapshot():
+        return {p: sha256(p.read_bytes()).digest() for p in root.glob("*-*.json")}
+
+    original: dict[Path, bytes] = snapshot()
+    for _ in range(2):
+        items = invoke(tmp_path, "reprocess-diagnostics")["results"]
+        assert len(items) == 3
+        assert sorted(r["status"] for r in items) == ["abstained", "abstained", "completed"]
+        assert {s for r in items if r["status"] == "abstained" for s in r["issues"]} == {
+            "invalid fragment",
+            "expired fragment",
+        }
+    assert snapshot() == original
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        assert db.execute("select count(*) from matches").fetchone() == (1,)
+        assert db.execute("select count(*) from receipts").fetchone() == (1,)

@@ -53,7 +53,31 @@ def apply(home, queue, profile):
         record = json.loads(cache.read(path))
         if record["profile"] != profile:
             continue
-        match, issues = decode(record)
+        try:
+            match, issues = decode(record)
+        except (ValueError, TypeError, KeyError, IndexError) as exc:
+            # Earlier writers admitted malformed spans. Only expose fixed
+            # decoder classifications, never exception text from input parsing.
+            reason = str(exc)
+            if reason not in {
+                "unsupported result",
+                "invalid metadata",
+                "bad epoch",
+                "bad observation key",
+                "bad assembly",
+                "invalid proof",
+                "bad span",
+                "socket age",
+                "invalid fragment",
+                "overlapping ownership epochs",
+                "expired fragment",
+                "sequence gap",
+                "inconsistent completion",
+                "wrong result size",
+                "bad result padding",
+            }:
+                reason = "invalid result structure"
+            match, issues = None, [reason]
         item = dict(status="abstained", issues=issues)
         if match:
             game = history.save(queue.db, profile, match, "watch")
