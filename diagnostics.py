@@ -12,7 +12,7 @@ import time
 import uuid
 
 from framing import require
-from outbox import ordinary, validate_location
+from outbox import ordinary, validate_location, warn
 from retention import encoded
 
 
@@ -79,9 +79,7 @@ class Cache:
                 )
                 if self.tag(stamp, path.read_bytes()) != checksum:
                     path.unlink()
-                    watchlog.show(
-                        "Incomplete diagnostic removed. A result may be missing.", "WARNING"
-                    )
+                    warn("Incomplete diagnostic removed.", "A result may be missing.")
                     continue
                 target = self.root / f"{stamp}-{checksum}.json"
                 if os.path.lexists(target):
@@ -111,7 +109,7 @@ class Cache:
             self.read(path)
             if time.time() - int(stamp) >= 86400:
                 path.unlink()
-                watchlog.show("Expired diagnostic removed.", "WARNING")
+                warn("Expired diagnostic removed.", "Expired diagnostic removed.")
             else:
                 used += size
         require(used <= LIMIT, "diagnostic limit")

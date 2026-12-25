@@ -44,7 +44,10 @@ def apply(home, queue, profile):
     import diagnostics
     import history
 
-    cache = diagnostics.Cache(home.parent / "mhur-diagnostics", queue.owner)
+    root = home.parent / "mhur-diagnostics"
+    if not root.exists() and not root.is_symlink() and not root.is_junction():
+        return dict(results=[], parser=2)
+    cache = diagnostics.Cache(root, queue.owner)
     results = []
     for path in sorted(cache.root.glob("*-*.json")):
         record = json.loads(cache.read(path))

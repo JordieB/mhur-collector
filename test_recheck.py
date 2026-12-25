@@ -12,7 +12,7 @@ from test_occurrence import packets
 
 def observe(tmp_path):
     root = tmp_path / "mhur-diagnostics"
-    root.mkdir(mode=0o700)
+    root.mkdir(mode=0o700, exist_ok=True)
     home = tmp_path / "mhur-history"
     outbox.prepare(home)
     with closing(history.open_db(home / "history.sqlite")) as db:
@@ -69,3 +69,17 @@ def test_private_recheck_cli(tmp_path, capsys):
     path = next((tmp_path / "mhur-diagnostics").glob("*-*.json"))
     path.write_bytes(path.read_bytes() + b" ")
     assert launch.run([*args, "p"]) == 3
+
+
+def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monkeypatch):
+    import launch
+
+    args = ["reprocess-diagnostics", "--local", str(tmp_path), "--profile", "p"]
+    assert launch.run(args) == 0
+    assert json.loads(capsys.readouterr().out)["results"] == []
+    observe(tmp_path)
+    now = diagnostics.time.time()
+    monkeypatch.setattr(diagnostics.time, "time", lambda: now + 86401)
+    assert launch.run(args) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)["results"] == [] and "Expired" in output.err
