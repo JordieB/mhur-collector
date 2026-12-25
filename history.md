@@ -38,6 +38,30 @@ Only the tested eight-row ranked layout is eligible for Last Phase analysis. The
 
 Read `positive / resolved` as the known appearance rate and `resolved / eligible` as coverage. A JSON null rate or coverage means no denominator. A game with two owned cards contributes one positive match. Zero, repeated scores with changed references and unsupported card evidence can leave outcomes unknown. The database can represent an independently confirmed zero or no result. The decoder lacks that wire evidence.
 
+## Recheck a private result
+
+Use `--diagnostics` only when you consent to retaining result data. Keep the parent folder private. On Windows the diagnostics folder inherits its permissions. Use the same account, parent folder and alias throughout.
+
+```powershell
+python -I -S -B launch.py watch --profile p1 --accept-owned-udp --diagnostics
+```
+
+Wait for **Backup verified** before playing. Under the writer lock the collector copies SQLite and any prior debug log into a new `mhur-history/before-*` directory before upgrades, log reset and pending retries. A failed backup stops startup. Keep these snapshots private. They persist separately from the temporary results.
+
+`mhur-diagnostics/health.json` shows the last update in Unix seconds, watcher state, verified inbound frames, results saved, successful history submissions and gaps. These are session counts. A repeated observation can update an existing match. A stale timestamp can signal an interrupted watch.
+
+The collector keeps fully assembled game result candidates in that same folder, including ones the parser could not verify. They can contain other players’ data. Keep them local. Each sealed file includes a prediction, fragment times, ownership samples and an installation check. No packet headers or unrelated messages enter these files.
+
+Press Ctrl+C, wait for shutdown and run the following command within 24 hours to apply the current decoder.
+
+```powershell
+python -I -S -B launch.py reprocess-diagnostics --profile p1
+```
+
+The JSON lists completed observations, personal results and reasons for missing evidence. An abstention leaves history alone. Repeating a successful run can fill gaps in the same match. Check `history` for the merged results. An empty results list means no available records for the alias. Open a new diagnostic watch only with consent.
+
+The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning marks missed evidence and the collector still attempts normal history writes. Diagnostic watch and replay remove verified files after 24 hours. While stopped they can outlive that window. Treat an integrity or permission failure as a gap. Check access, available space and the original installation before trying again.
+
 ## Import closed inputs
 
 Import only trusted personal recordings with the matching original ownership log. `SOURCE` can be a closed device PCAPNG or its validated projected journal. Originals stay in place.
@@ -52,7 +76,7 @@ The import counts observations before deduplication. Raw, journal and watch inpu
 
 The default parent is `%LOCALAPPDATA%` on Windows or the home directory elsewhere. Set `--local` to an existing absolute private parent on a local disk for every command if you need a separate location. Keep it outside source trees, synchronized folders and archives. The collector creates `mhur-history/history.sqlite`, a writer lock, a queue installation marker and `mhur-history/pending/`. Keep this directory private. It includes personal results and local fingerprints. Writers upgrade the schema transactionally. Read commands open an existing database read-only.
 
-Only minimized completed observations enter the pending directory. The watcher retains packets in memory only. By default pending payloads have a 1,048,576-byte cap and a 24-hour retry window. Change these on writing commands with `--pending-bytes` and `--pending-seconds`. A smaller budget can pause collection after a storage fault. A shorter lifetime reduces the opportunity to recover missing writes.
+Only minimized completed observations enter the pending directory. By default the watcher keeps packet data in memory. By default pending payloads have a 1,048,576-byte cap and a 24-hour retry window. Change these on writing commands with `--pending-bytes` and `--pending-seconds`. A smaller budget can pause collection after a storage fault. A shorter lifetime reduces the opportunity to recover missing writes.
 
 ```powershell
 python -I -S -B launch.py retry --profile p1
