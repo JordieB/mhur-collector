@@ -1,4 +1,4 @@
-Use a separate local alias for each account. Run these commands from the source directory. Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
+Use a separate local alias for each account. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
 
 ## Try four synthetic matches
 
@@ -18,7 +18,7 @@ Use the [recording prerequisites](../README.md#requirements) on Windows. Only st
 
 ```powershell
 
-python -I -S -B launch.py watch --profile p1 --accept-owned-udp
+mhur-collector watch --profile p1 --accept-owned-udp
 
 ```
 
@@ -32,11 +32,11 @@ The adapter uses the pinned executable and a host and port filter. Only inbound 
 
 ```powershell
 
-python -I -S -B launch.py history --profile p1 --text
+mhur-collector history --profile p1 --text
 
-python -I -S -B launch.py detail 1 --profile p1 --text
+mhur-collector detail 1 --profile p1 --text
 
-python -I -S -B launch.py summary --profile p1 --phase last --category kos --text --from-utc 2026-01-01T00:00:00Z
+mhur-collector summary --profile p1 --phase last --category kos --text --from-utc 2026-01-01T00:00:00Z
 
 ```
 
@@ -52,7 +52,7 @@ Use `--diagnostics` only when you consent to retaining result data. Keep the par
 
 ```powershell
 
-python -I -S -B launch.py watch --profile p1 --accept-owned-udp --diagnostics
+mhur-collector watch --profile p1 --accept-owned-udp --diagnostics
 
 ```
 
@@ -66,7 +66,7 @@ Press Ctrl+C, wait for shutdown and run the following command within 24 hours to
 
 ```powershell
 
-python -I -S -B launch.py reprocess-diagnostics --profile p1
+mhur-collector reprocess-diagnostics --profile p1
 
 ```
 
@@ -80,7 +80,7 @@ Import only trusted personal recordings with the matching original ownership log
 
 ```powershell
 
-python -I -S -B launch.py import-history SOURCE --ownership OWNERSHIP --closed --profile p1
+mhur-collector import-history SOURCE --ownership OWNERSHIP --closed --profile p1
 
 ```
 
@@ -94,7 +94,7 @@ Only minimized completed observations enter the pending directory. By default th
 
 ```powershell
 
-python -I -S -B launch.py retry --profile p1
+mhur-collector retry --profile p1
 
 ```
 
