@@ -18,9 +18,9 @@ def failure(root, *args, alias="private_alias"):
         [
             sys.executable,
             "-I",
-            "-S",
             "-B",
-            "launch.py",
+            "-m",
+            "mhur_collector",
             *args,
             "--local",
             str(root),

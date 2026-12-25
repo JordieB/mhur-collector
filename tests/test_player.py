@@ -12,9 +12,9 @@ def output(root, *commands):
         [
             sys.executable,
             "-I",
-            "-S",
             "-B",
-            "launch.py",
+            "-m",
+            "mhur_collector",
             *commands,
             "--local",
             str(root),
