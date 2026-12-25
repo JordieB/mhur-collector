@@ -268,3 +268,27 @@ def test_pressure_separate_from_database(tmp_path, monkeypatch, capsys):
     (result,) = stream.push(flow, 6, last, recorder, (6, 3, 9))
     assert result["values"]["place"] == 2 and recorder.stats["saved"] == 0
     assert recorder.stats["gaps"] == 1 and "WARNING" in capsys.readouterr().out
+
+
+def test_duplicate_at_capacity(tmp_path, monkeypatch):
+    import diagnostics
+
+    root = tmp_path / "dedup"
+    root.mkdir(mode=0o700)
+    monkeypatch.setattr(diagnostics.time, "time", lambda: 123)
+    cache = diagnostics.Cache(root, b"fake")
+    cache.save({"synthetic": 1})
+    (path,) = root.iterdir()
+    data = path.read_bytes()
+    monkeypatch.setattr(diagnostics, "LIMIT", len(data))
+    cache.save({"synthetic": 1})
+    tag = cache.tag("123", path.stem.split("-")[1].encode())
+    stale = root / f"result-{path.stem}-{tag}.part"
+    stale.write_bytes(data)
+    assert cache.cleanup() == len(data)
+    assert not stale.exists() and path.read_bytes() == data
+    stale.write_bytes(data)
+    path.write_bytes(b"foreign")
+    with pytest.raises(ValueError):
+        cache.cleanup()
+    assert stale.read_bytes() == data and path.read_bytes() == b"foreign"

@@ -84,7 +84,10 @@ class Cache:
                     )
                     continue
                 target = self.root / f"{stamp}-{checksum}.json"
-                require(not os.path.lexists(target), "occupied result")
+                if os.path.lexists(target):
+                    require(self.read(target) == path.read_bytes(), "conflicting result")
+                    path.unlink()
+                    continue
                 path.rename(target)
                 path = target
             if path == self.temp:
@@ -116,9 +119,13 @@ class Cache:
 
     def save(self, record):
         blob = encoded(record)
-        require(self.cleanup() + len(blob) <= LIMIT, "diagnostic storage full")
+        used = self.cleanup()
         stamp = str(int(time.time()))
         path = self.root / f"{stamp}-{self.tag(stamp, blob)}.json"
+        if os.path.lexists(path):
+            require(self.read(path) == blob, "conflicting result")
+            return
+        require(used + len(blob) <= LIMIT, "diagnostic storage full")
         tag = self.tag(stamp, path.stem.split("-")[1].encode())
         temp = self.root / f"result-{path.stem}-{tag}.part"
         with temp.open("xb") as stream:
