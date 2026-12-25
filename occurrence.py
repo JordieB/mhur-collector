@@ -56,15 +56,20 @@ class Stream:
         self.pending.clear()
 
     def push(self, flow, ns, payload, recorder=None, proof=None):
-        if len(self.pending) >= 128:
-            self.reset()
+        # Count only unfinished messages. A full map still accepts continuations.
+        for key, waiting in list(self.pending.items()):
+            for channel, (parts, _, _) in list(waiting.items()):
+                first = parts[0][0]
+                start = first[0] if isinstance(first, tuple) else first
+                if ns - start > 8_000_000_000 or (key == flow and ns < start):
+                    del waiting[channel]
+                    self.note("fragment_timeout")
+            if not waiting:
+                del self.pending[key]
+        if flow not in self.pending and len(self.pending) >= 128:
+            self.note("flow_limit")
+            return []
         channels = self.pending.setdefault(flow, {})
-        # Sequence numbers can wrap during an idle period or after a lost finish.
-        # Expire before duplicate comparison, including a byte-identical next start.
-        for channel, (parts, _, _) in list(channels.items()):
-            if not 0 <= ns - (parts[0][0][0] if recorder else parts[0][0]) <= 8_000_000_000:
-                del channels[channel]
-                self.note("fragment_timeout")
         packet = (proof if recorder else ns, ns / 1e9, payload)
         matches = []
         for channel, parts, x, n in parser.messages([packet], channels, self.note):
@@ -82,4 +87,6 @@ class Stream:
         if len(channels) > 32:
             self.note("channel_limit")
             channels.clear()
+        if not channels:
+            del self.pending[flow]
         return matches

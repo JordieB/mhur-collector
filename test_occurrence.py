@@ -97,3 +97,54 @@ def test_reused_sequence_after_incomplete_match():
         (game,) = feed.push(1, 600_001_000_000, last)
         assert game["values"]["place"] == 2
         assert feed.reasons == {"fragment_timeout": 1}
+
+
+def test_limit_applies_to_unfinished_flows_only():
+    from occurrence import Stream
+
+    stream = Stream()
+    first, last = packets()
+    for port in range(130):
+        key = (1, 2, 3, b"test", port)
+        assert not stream.push(key, 10, first)
+        assert len(stream.push(key, 11, last)) == 1
+    assert not stream.pending
+    for port in range(128):
+        assert not stream.push(port, 20, first)
+    assert not stream.push(128, 21, first)
+    assert len(stream.pending) == 128
+    assert len(stream.push(127, 22, last)) == 1
+    assert not stream.push(128, 23, last)
+    assert not stream.push(129, 9_000_000_000, first)
+    assert len(stream.push(129, 9_000_000_000, last)) == 1
+    assert not stream.pending
+
+
+def test_stream_and_retained_fragments_agree(tmp_path):
+    from occurrence import Stream
+    import diagnostics
+
+    recorder = diagnostics.Recorder(tmp_path, b"local")
+    flow = (1, 2, 3, b"test", 4)
+    data, bits = message()
+    for times, middle, expected in [
+        ((10, 30, 20), 6000, 0),
+        ((10, 20, 30), 0, 0),
+        ((10, 10, 10), 6000, 1),
+    ]:
+        cut = 7200 if not middle else 6000
+        start = envelope(data % (1 << cut), cut, 1, 1)
+        if middle:
+            mid = envelope((data >> cut) % (1 << middle), middle, 0, 2)
+        else:
+            header = int.from_bytes(envelope(0, 1, 0, 2), "little") & ((1 << 101) - 1)
+            mid = (header | (3 << 114)).to_bytes(15, "little")
+        stop = envelope(data >> (cut + middle), bits - cut - middle, 2, 3)
+        for sink in (None, recorder):
+            count = recorder.stats["saved"]
+            stream = Stream()
+            results = []
+            for ns, frame in zip(times, (start, mid, stop), strict=True):
+                results.extend(stream.push(flow, ns, frame, sink, (ns, 3, 99)))
+            assert len(results) == expected
+            assert recorder.stats["saved"] == count + (expected if sink else 0)

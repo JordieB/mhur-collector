@@ -22,6 +22,10 @@ def messages(packets, pending, note=None):
             if rec.tag != 409 or rec.flags != 4 or not rec.sequenced:
                 continue
             prev = pending.pop(rec.channel, None)
+            if not rec.body_bits or (prev and note and frame < prev[0][-1][0]):
+                if note:
+                    note("invalid_fragment")
+                continue
             if note and prev:
                 _, _, seq, width, _ = prev[0][-1]
                 start = rec.start + rec.header_bits
