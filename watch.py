@@ -93,7 +93,7 @@ def snapshot(meta):
     return meta, ports
 
 
-def epoch(meta, ports, feed, wait, emit):
+def epoch(meta, ports, feed, wait, emit, recorder=None):
     stream = Stream()
     scope = Scope()
     pending = deque()
@@ -120,12 +120,15 @@ def epoch(meta, ports, feed, wait, emit):
                 continue
             key, inbound, end = info
             if inbound:
-                for match in stream.push(key, ns, frame[42:end]):
+                proof = recorder.frame(scope, ns) if recorder else None
+                for match in stream.push(key, ns, frame[42:end], recorder, proof):
                     emit(match)
         if feed.finished.is_set():
             return "adapter rotation or interruption"
         del scope.times[:-32]
         del scope.ports[:-32]
+        if recorder:
+            recorder.update("tracking")
         if not wait(0.25):
             return "stopped"
         try:
@@ -136,12 +139,15 @@ def epoch(meta, ports, feed, wait, emit):
             return "ownership changed"
 
 
-def follow(profile, queue, wait):
+def follow(profile, queue, wait, recorder=None):
     last_game = None
 
     def emit(match):
         nonlocal last_game
         game = queue.submit(profile, match, "watch")
+        if recorder:
+            recorder.stats["committed"] += 1
+            recorder.update("tracking")
         watchlog.debug("Result processed")
         if game is None or game != last_game:
             watchlog.show("Match result saved or updated.")
@@ -159,6 +165,8 @@ def follow(profile, queue, wait):
                 if exc.args == ("no exclusive UDP sockets",)
                 else watchlog.category(exc)
             )
+            if recorder:
+                recorder.update("waiting")
             watchlog.debug(f"waiting for game: {cause}")
             if status != "idle":
                 watchlog.show("Waiting for the game to connect. Press Ctrl+C to stop.")
@@ -173,10 +181,17 @@ def follow(profile, queue, wait):
                     watchlog.show(f"Tracking {action}. Press Ctrl+C to stop.")
                     started = True
                     status = "watching"
-                reason = epoch(meta, ports, feed, wait, emit)
+                if recorder:
+                    recorder.pid = int(meta["pid"])
+                    recorder.started = int(meta["started"])
+                    recorder.update("tracking")
+                reason = epoch(meta, ports, feed, wait, emit, recorder)
             watchlog.debug(f"Feed ended: {reason}")
             if reason == "stopped":
                 break
+            if recorder:
+                recorder.stats["gaps"] += 1
+                recorder.update("gap")
             now = monotonic()
             if warned_at is None or now - warned_at >= 30:
                 watchlog.show("Some results may be missed. Reconnecting automatically.", "WARNING")

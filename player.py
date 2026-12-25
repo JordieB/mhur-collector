@@ -11,6 +11,7 @@ import outbox
 import retention
 import watch
 import watchlog
+import diagnostics
 import sqlite3
 
 import readout
@@ -44,6 +45,11 @@ def register(sub):
             cmd.add_argument("id", type=int)
         if action == "watch":
             cmd.add_argument("--accept-owned-udp", required=True, action="store_true")
+            cmd.add_argument(
+                "--diagnostics",
+                action="store_true",
+                help="temporarily retain private result bodies",
+            )
         if action == "import-history":
             cmd.add_argument("source", type=Path)
             cmd.add_argument("--ownership", type=Path, required=True)
@@ -120,11 +126,15 @@ def operate(args, lock, doctor):
     with (home / "writer.lock").open("a+b") as handle, closing(history.open_db(path)) as db:
         handle.seek(0)
         lock(handle)
+        queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
         watching = args.command == "watch"
-        with watchlog.session(home) if watching else nullcontext():
+        session = watchlog.session(home) if watching else nullcontext()
+        if watching and args.diagnostics:
+            session = diagnostics.session(home, db, queue.owner, args.profile)
+        with session as recorder:
             if watching:
                 watchlog.show("Checking your setup. Press Ctrl+C to stop.")
-            queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
+
             queue.retry(args.profile)
             if args.command != "retry":
                 queue.check_space()
@@ -136,7 +146,7 @@ def operate(args, lock, doctor):
                     )
                     return 3
                 watchlog.debug("Startup checks passed")
-                watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None)
+                watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
                 watchlog.show("Tracking stopped.")
             elif args.command == "import-history":
                 print(json.dumps(imports.replay(args.source, args.ownership, args.profile, queue)))
