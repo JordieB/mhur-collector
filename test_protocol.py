@@ -104,7 +104,7 @@ def test_signed_cost_and_rating_points(aux):
     rating = [(1, 19.0, 2), (5, 1.0, 1), (2, 1.0, 1), (4, 8.0, 2)]
     rating += [(key, 0.5, 7) for key in aux]
 
-    def parse(cost=(105, 1, -13), other=(), extra=None):
+    def parse(cost=(105, 1, -13), other=(), extra=None, show="values"):
         ranked = [*rank, cost, *other]
         ratings = rating + ([extra] if extra else [])
         word = leaderboard.put(
@@ -112,13 +112,15 @@ def test_signed_cost_and_rating_points(aux):
         )
         for i, row in enumerate(ratings):
             word = leaderboard.put(word, 1800 + 96 * i + 64, 32, row[2])
-        return results_v3.extract([(1, 0, 0, 4000, 0)], word, 4000, 16, ranked, 1800, ratings)[
-            "values"
-        ]
+        return results_v3.extract([(1, 0, 0, 4000, 0)], word, 4000, 16, ranked, 1800, ratings)[show]
 
     assert parse()["ranked_points_delta"] == -3
     assert parse()["Rating"] == 6 + 7 * len(aux)
     assert parse(other=[(104, 1, -1)])["ranked_points_delta"] is None
     for row in [(105, 0, -1), (105, 1, 1), (106, 1, -1)]:
         assert parse(row)["ranked_points_delta"] is None
+    assert "105" in parse((105, 0, -1), show="reasons")["ranked_points_delta"]
+    assert "106" in parse((106, 1, -1), show="reasons")["ranked_points_delta"]
+    assert "conflicting" in parse(other=[(104, 1, -1)], show="reasons")["ranked_points_delta"]
+    assert "999" in parse(extra=(999, 0.0, 1), show="reasons")["Rating"]
     assert parse(extra=(999, 0.0, 1))["Rating"] is None

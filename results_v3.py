@@ -132,20 +132,28 @@ def extract(parts, x, n, p, rank, q, rating):
         source["place"] = dict(table="ranked", key=5, **at(parts, p + 128 * list(a).index(5) + 32))
     else:
         reasons["place"] = "unchecked ranked sum or missing/invalid place"
-    cost = (104 in a and 105 not in a) or (
-        104 not in a
-        and a.get(105) == 1
-        and any(key == 105 and points < 0 for key, _, points in rank)
-    )
-    if balanced and cost and not a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104, 105}:
+    cost = set(a) & {104, 105}
+    failures = []
+    if not balanced:
+        failures.append("ranked row sum mismatch")
+    if not cost:
+        failures.append("missing entry cost")
+    if len(cost) > 1:
+        failures.append("conflicting entry costs")
+    if 105 in cost:
+        if a[105] != 1:
+            failures.append("105 invalid unit")
+        if any(key == 105 and points >= 0 for key, _, points in rank):
+            failures.append("105 nonnegative points")
+    for key in sorted(a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104, 105}):
+        failures.append(f"unknown ranked key {key}")
+    if not failures:
         values["ranked_points_delta"] = delta
         source["ranked_points_delta"] = dict(
             method="stored, checked against ranked row sum", **at(parts, tail + 32)
         )
     else:
-        reasons["ranked_points_delta"] = (
-            "entry cost absent, unknown ranked category or unchecked sum"
-        )
+        reasons["ranked_points_delta"] = ", ".join(failures)
     for k, label in old.LABELS.items():
         if k not in b:
             reasons[label] = f"Rating key {k} absent. No count inferred."
@@ -159,10 +167,8 @@ def extract(parts, x, n, p, rank, q, rating):
         values[label] = int(v)
         source[label] = dict(table="rating", key=k, **at(parts, q + 96 * i + 32))
     try:
-        require(
-            not (b.keys() - old.LABELS.keys() - RATING_AUX),
-            "unverified Rating category",
-        )
+        unexpected = sorted(b.keys() - old.LABELS.keys() - RATING_AUX)
+        require(not unexpected, f"unverified Rating keys {unexpected}")
         require(
             not any(old.LABELS[k] in reasons for k in b if k in old.LABELS), "invalid Rating row"
         )
@@ -171,7 +177,7 @@ def extract(parts, x, n, p, rank, q, rating):
     except ValueError as exc:
         reasons["Rating"] = str(exc)
     return dict(
-        entry_cost_present=cost,
+        entry_cost_present=len(cost) == 1,
         rank_sum_checked=balanced,
         values=values,
         source=source,
