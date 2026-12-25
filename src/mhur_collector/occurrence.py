@@ -2,9 +2,9 @@
 
 from hashlib import sha256
 
-import board
-from collector import LABELS
-import results_v3 as parser
+from mhur_collector import board
+from mhur_collector.collector import LABELS
+from mhur_collector import results_v3 as parser
 
 
 def completion(parts, x, n, note=None, issues=None):

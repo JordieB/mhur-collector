@@ -2,9 +2,9 @@
 
 from hashlib import sha256
 
-from framing import require, u
-from personal_v2 import sections
-from leaderboard import locate, CATEGORIES
+from mhur_collector.framing import require, u
+from mhur_collector.personal_v2 import sections
+from mhur_collector.leaderboard import locate, CATEGORIES
 
 
 def contributor(x, n, p, q, z):

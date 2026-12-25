@@ -1,4 +1,4 @@
-from framing import decode as decode
+from mhur_collector.framing import decode as decode
 
 LABELS = {
     1: "damage",

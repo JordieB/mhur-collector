@@ -4,16 +4,16 @@ from contextlib import closing, contextmanager
 import json
 import hmac
 import bisect
-import watchlog
+from mhur_collector import watchlog
 import os
 import re
 import sqlite3
 import time
 import uuid
 
-from framing import require
-from outbox import ordinary, validate_location, warn
-from retention import encoded
+from mhur_collector.framing import require
+from mhur_collector.outbox import ordinary, validate_location, warn
+from mhur_collector.retention import encoded
 
 
 def preserve(home, db):

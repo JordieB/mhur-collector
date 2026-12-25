@@ -6,10 +6,10 @@ import sqlite3
 import time
 import re
 
-from collector import FIELDS
-from framing import require
-import migrations
-import statements as queries
+from mhur_collector.collector import FIELDS
+from mhur_collector.framing import require
+from mhur_collector import migrations
+from mhur_collector import statements as queries
 
 
 def open_db(path):

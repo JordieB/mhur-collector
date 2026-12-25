@@ -2,8 +2,8 @@
 
 import re
 
-from framing import require
-from occurrence import completion
+from mhur_collector.framing import require
+from mhur_collector.occurrence import completion
 
 
 def decode(record):
@@ -41,8 +41,8 @@ def decode(record):
 
 def apply(home, queue, profile):
     import json
-    import diagnostics
-    import history
+    from mhur_collector import diagnostics
+    from mhur_collector import history
 
     root = home.parent / "mhur-diagnostics"
     if not root.exists() and not root.is_symlink() and not root.is_junction():

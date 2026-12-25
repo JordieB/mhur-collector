@@ -4,9 +4,9 @@ import json
 from typing import Any
 from pathlib import Path
 
-import owned
-import retention as r
-import results_v3 as parser
+from mhur_collector import owned
+from mhur_collector import retention as r
+from mhur_collector import results_v3 as parser
 
 
 def normalize(report, kind, evidence) -> dict[str, Any]:

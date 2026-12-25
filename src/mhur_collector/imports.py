@@ -1,8 +1,8 @@
 """Commit validated closed inputs only after ownership and continuity checks finish."""
 
-from framing import require
-from occurrence import Stream
-import results_v3
+from mhur_collector.framing import require
+from mhur_collector.occurrence import Stream
+from mhur_collector import results_v3
 
 
 def replay(source, side, profile, queue):

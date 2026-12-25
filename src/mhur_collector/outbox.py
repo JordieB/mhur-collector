@@ -8,11 +8,11 @@ import json
 import re
 import uuid
 
-import history
-import watchlog
-from retention import digest, encoded
+from mhur_collector import history
+from mhur_collector import watchlog
+from mhur_collector.retention import digest, encoded
 
-from framing import require
+from mhur_collector.framing import require
 
 
 def warn(detail, message):

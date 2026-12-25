@@ -1,11 +1,11 @@
 """Offline personal result locator. Use only with trusted closed game ownership logs."""
 
 import base64, collections, hashlib, json
-import owned as o
-import retention as r
-from framing import require, u, signed, at, tables
-import collector as old
-from personal_v2 import total, RATING_AUX
+from mhur_collector import owned as o
+from mhur_collector import retention as r
+from mhur_collector.framing import require, u, signed, at, tables
+from mhur_collector import collector as old
+from mhur_collector.personal_v2 import total, RATING_AUX
 
 
 def messages(packets, pending, note=None):

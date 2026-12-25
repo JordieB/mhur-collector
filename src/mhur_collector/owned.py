@@ -1,8 +1,8 @@
 """UDP projection from a trusted local MHUR ownership log. No game decoding."""
 
 import bisect, datetime as dt, hashlib, ipaddress, json, struct
-import retention as r
-from retention import check
+from mhur_collector import retention as r
+from mhur_collector.retention import check
 
 
 def sha(path):
