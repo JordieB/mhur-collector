@@ -3,11 +3,11 @@
 import queue
 from pathlib import Path
 
-import continuous
-import durable_capture
-import launch
-import mhur
-import retention
+from mhur_collector import continuous
+from mhur_collector import durable_capture
+from mhur_collector import cli as launch
+from mhur_collector import mhur
+from mhur_collector import retention
 
 
 def test_command_scopes():

@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-import continuous
-import demo
-import durable_capture
-import retention
+from mhur_collector import continuous
+from mhur_collector import demo
+from mhur_collector import durable_capture
+from mhur_collector import retention
 
 
 class Process:

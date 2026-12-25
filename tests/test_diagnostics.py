@@ -6,12 +6,12 @@ import sqlite3
 
 import pytest
 
-import history
-import outbox
+from mhur_collector import history
+from mhur_collector import outbox
 
 
 def test_backup_before_reset(tmp_path):
-    import diagnostics
+    from mhur_collector import diagnostics
 
     home = tmp_path / "mhur-history"
     outbox.prepare(home)
@@ -34,7 +34,7 @@ def test_backup_before_reset(tmp_path):
 
 
 def test_retention(tmp_path, monkeypatch):
-    import diagnostics
+    from mhur_collector import diagnostics
 
     root = tmp_path / "mhur-diagnostics"
     root.mkdir(mode=0o700)
@@ -58,15 +58,15 @@ def test_retention(tmp_path, monkeypatch):
 
 
 def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
-    import launch
-    import mhur
-    import watch
-    import owned
+    from mhur_collector import cli as launch
+    from mhur_collector import mhur
+    from mhur_collector import watch
+    from mhur_collector import owned
     import io
     from test_import import session
     from test_occurrence import packets
     from test_synthetic_result import body
-    from leaderboard import put
+    from mhur_collector.leaderboard import put
 
     root = tmp_path / "mhur-diagnostics"
     root.mkdir(mode=0o700)
@@ -126,7 +126,7 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
     assert len(records) == 2
     assert status["committed"] == 0
     assert all(r["profile"] == "p" and r["pid"] == 1 for r in records)
-    import diagnostics
+    from mhur_collector import diagnostics
 
     with pytest.raises(ValueError):
         diagnostics.Cache(root, b"different installation")
@@ -145,9 +145,9 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
 
 
 def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
-    import launch
-    import migrations
-    import mhur
+    from mhur_collector import cli as launch
+    from mhur_collector import migrations
+    from mhur_collector import mhur
 
     home = tmp_path / "mhur-history"
     outbox.prepare(home)
@@ -180,8 +180,8 @@ def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
 
 
 def test_setup_failure(tmp_path, monkeypatch):
-    import launch
-    import mhur
+    from mhur_collector import cli as launch
+    from mhur_collector import mhur
 
     root = tmp_path / "mhur-diagnostics"
     root.mkdir(mode=0o700)
@@ -204,7 +204,7 @@ def test_setup_failure(tmp_path, monkeypatch):
 
 
 def test_interrupted_health_update(tmp_path):
-    import diagnostics
+    from mhur_collector import diagnostics
 
     root = tmp_path / "temporary"
     root.mkdir(mode=0o700)
@@ -222,7 +222,7 @@ def test_interrupted_health_update(tmp_path):
 
 
 def test_recover_private_write(tmp_path, monkeypatch):
-    import diagnostics
+    from mhur_collector import diagnostics
     from pathlib import Path
 
     root = tmp_path / "cache"
@@ -253,8 +253,8 @@ def test_recover_private_write(tmp_path, monkeypatch):
 
 
 def test_pressure_separate_from_database(tmp_path, monkeypatch, capsys):
-    import diagnostics
-    import watch
+    from mhur_collector import diagnostics
+    from mhur_collector import watch
     from test_occurrence import packets
 
     root = tmp_path / "private"
@@ -271,7 +271,7 @@ def test_pressure_separate_from_database(tmp_path, monkeypatch, capsys):
 
 
 def test_duplicate_at_capacity(tmp_path, monkeypatch):
-    import diagnostics
+    from mhur_collector import diagnostics
 
     root = tmp_path / "dedup"
     root.mkdir(mode=0o700)
@@ -307,7 +307,7 @@ def test_duplicate_at_capacity(tmp_path, monkeypatch):
     ],
 )
 def test_only_replace_complete_status(tmp_path, change):
-    import diagnostics
+    from mhur_collector import diagnostics
 
     root = tmp_path / "private"
     root.mkdir(mode=0o700)

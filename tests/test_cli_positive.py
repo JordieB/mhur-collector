@@ -3,9 +3,9 @@
 import json
 import struct
 
-import demo
-import launch
-import retention
+from mhur_collector import demo
+from mhur_collector import cli as launch
+from mhur_collector import retention
 from test_synthetic_result import body, envelope
 
 

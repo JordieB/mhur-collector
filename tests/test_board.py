@@ -1,8 +1,8 @@
 """Generate structurally complete messages using only synthetic roster permutations."""
 
-from leaderboard import encode, put
+from mhur_collector.leaderboard import encode, put
 from test_synthetic_result import body
-import results_v3
+from mhur_collector import results_v3
 
 
 def message(winners=(3, 3, 5, 6), scores=(123, 4, 1, 1), owner=3, count=8):
@@ -51,7 +51,7 @@ def test_personal_tables_survive_profile_insertion():
 
 
 def test_linked_profile():
-    import board
+    from mhur_collector import board
     import pytest
 
     parts, x, n, p, rank, q, rating = pair(message())
@@ -64,7 +64,7 @@ def test_linked_profile():
 
 
 def test_intrinsic_cards():
-    import board
+    from mhur_collector import board
 
     def read(data):
         return board.evaluate(*pair(data))[:2]
@@ -84,7 +84,7 @@ def test_intrinsic_cards():
 
 
 def test_missing_kos_check_rank_before_own():
-    import board
+    from mhur_collector import board
 
     def view(kos):
         _, x, n, p, _, q, rating = pair(message(scores=(123, kos, 1, 1)))
@@ -96,7 +96,7 @@ def test_missing_kos_check_rank_before_own():
 
 
 def test_roster_count_independent_of_phase_count():
-    import board
+    from mhur_collector import board
 
     def read(count, winner):
         return board.evaluate(*pair(message((winner, 10, 5, 6), owner=10, count=count)))
@@ -115,7 +115,7 @@ def test_roster_count_independent_of_phase_count():
 
 
 def test_personal_tables_can_precede_later_empty_profiles():
-    import board
+    from mhur_collector import board
 
     for count, index in [(8, 2), (11, 7)]:
         word, bits = message(owner=count - 1, count=count)
@@ -136,7 +136,7 @@ def test_personal_tables_can_precede_later_empty_profiles():
 
 
 def test_report_board_structure_without_foreign_values():
-    import board
+    from mhur_collector import board
 
     parts, x, n, p, rank, q, rating = pair(message())
     start = p - 185 - 224 * 8
@@ -156,7 +156,7 @@ def test_report_board_structure_without_foreign_values():
 
 
 def test_roster_cannot_start_inside_ranked_checksum():
-    import board
+    from mhur_collector import board
 
     parts, x, n, p, rank, q, rating = pair(message())
     offset = q - 32 - 8 * 217
