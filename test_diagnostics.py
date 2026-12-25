@@ -292,3 +292,42 @@ def test_duplicate_at_capacity(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         cache.cleanup()
     assert stale.read_bytes() == data and path.read_bytes() == b"foreign"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"other": "foreign"},
+        {"state": "invalid"},
+        {"frames": True},
+        {"saved": -1},
+        {"committed": 1.5},
+        {"timestamp": 0},
+        {"gaps": 2**63},
+    ],
+)
+def test_only_replace_complete_status(tmp_path, change):
+    import diagnostics
+
+    root = tmp_path / "private"
+    root.mkdir(mode=0o700)
+    first = diagnostics.Recorder(root, b"local")
+    genuine = first.path.read_bytes()
+    foreign = json.dumps(dict(json.loads(genuine), **change)).encode()
+    array = json.dumps(list(json.loads(genuine).items())).encode()
+    for body in (
+        b'{"kind":"watch/1","other":"foreign"}',
+        foreign,
+        array,
+        b'{"frames":0,' + genuine[1:],
+    ):
+        first.path.write_bytes(body)
+        with pytest.raises(ValueError):
+            diagnostics.Recorder(root, b"local")
+        assert first.path.read_bytes() == body
+        with pytest.raises(ValueError):
+            first.update("tracking")
+        assert first.path.read_bytes() == body
+    first.path.write_bytes(genuine)
+    diagnostics.Recorder(root, b"local").update("stopped")
+    assert json.loads(first.path.read_bytes())["state"] == "stopped"

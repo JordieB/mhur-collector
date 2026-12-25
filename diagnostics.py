@@ -45,6 +45,26 @@ def preserve(home, db):
 LIMIT = 8 * 1024 * 1024 - 1536
 
 
+def validate_status(path):
+    require(ordinary(path).st_size <= 512, "oversize status")
+    raw = path.read_bytes()
+    require(raw.lstrip().startswith(b"{"), "foreign status")
+    items = json.loads(raw, object_pairs_hook=list)
+    require(type(items) is list and len(items) == 7, "unknown status format")
+    status = dict(items)
+    counters = {"frames", "saved", "committed", "gaps"}
+    require(status.keys() == counters | {"kind", "state", "timestamp"}, "foreign status")
+    require(status["kind"] == "watch/1", "foreign status version")
+    require(
+        status["state"] in ("startup", "tracking", "waiting", "gap", "error", "stopped"),
+        "unknown state",
+    )
+    for key in counters | {"timestamp"}:
+        value = status[key]
+        require(type(value) is int and 0 <= value < 2**63, "invalid activity counter")
+    require(status["timestamp"] > 0, "missing update time")
+
+
 class Cache:
     def __init__(self, root, owner):
         self.owner = owner
@@ -96,10 +116,7 @@ class Cache:
                 require(size <= 512, "oversize legacy status")
                 continue
             if path.name == "health.json":
-                require(
-                    size <= 512 and json.loads(path.read_bytes()).get("kind") == "watch/1",
-                    "foreign status",
-                )
+                validate_status(path)
                 continue
             require(
                 size <= LIMIT and re.fullmatch(r"\d{1,12}-[a-f0-9]{64}\.json", path.name),
@@ -153,11 +170,7 @@ class Recorder:
             self.next_check = now + 30
         ordinary(self.cache.root, True)
         if os.path.lexists(self.path):
-            require(
-                ordinary(self.path).st_size <= 512
-                and json.loads(self.path.read_bytes()).get("kind") == "watch/1",
-                "foreign status",
-            )
+            validate_status(self.path)
         temp = self.cache.temp
         try:
             self.refresh(temp, state)
