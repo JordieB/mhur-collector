@@ -2,7 +2,7 @@
 
 import ctypes as ct
 import json
-import argparse, ipaddress, struct, subprocess, threading, time, uuid
+import ipaddress, struct, subprocess, threading, time, uuid
 from pathlib import Path
 from mhur_collector import retention as r
 from mhur_collector.retention import check as require
@@ -279,14 +279,3 @@ def run():
             break
         r.event(directory, status="gap", reason="scope rotation", after_segment=i, lost_count=None)
     r.event(directory, status="stopped", match_completeness="unknown")
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--authorized-game-session", action="store_true", required=True)
-    ap.parse_args()
-    run()
-
-
-if __name__ == "__main__":
-    main()

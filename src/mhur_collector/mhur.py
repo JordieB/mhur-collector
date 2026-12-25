@@ -75,7 +75,7 @@ def operate(args):
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli = argparse.ArgumentParser(prog="mhur-collector", description=__doc__, allow_abbrev=False)
     sub = cli.add_subparsers(dest="command", required=True)
     sub.add_parser("demo", help="Run a temporary synthetic offline example.")
     capture_parser = sub.add_parser(

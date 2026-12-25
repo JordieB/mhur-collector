@@ -1,5 +1,6 @@
-from .cli import run
-import sys
+"""Run the installed collector as a module."""
+
+from .cli import main
 
 if __name__ == "__main__":
-    raise SystemExit(run(sys.argv[1:]))
+    raise SystemExit(main())
