@@ -112,3 +112,21 @@ def test_roster_count_independent_of_phase_count():
     parts, x, n, p, rank, q, rating = pair(data)
     for offset in (58, q - 32 - 11 * 217, 75 + 32, q - 32 - 217 + 177):
         assert board.evaluate(parts, x ^ (1 << offset), n, p, rank, q, rating)[0] is None
+
+
+def test_personal_tables_can_precede_later_empty_profiles():
+    import board
+
+    for count, index in [(8, 2), (11, 7)]:
+        word, bits = message(owner=count - 1, count=count)
+        width = 216 + 2 * 32 + 32 + 701
+        cut = 75 + index * width - 1
+        after = 74 + (count - 1) * width
+        empty = (word >> cut) & ((1 << (after - cut)) - 1)
+        prefix = (word & ((1 << cut) - 1)) | (word >> after) << cut
+        end = bits - (after - cut)
+        x = prefix | empty << (end + 1)
+        n = bits + 1
+        link, cards, supported = board.evaluate(*pair((x, n)))
+        assert link and supported and cards[0] == ("other", None)
+        assert board.evaluate(*pair((x ^ (1 << (end + 2)), n)))[0] is None

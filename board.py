@@ -31,17 +31,25 @@ def contributor(x, n, p, q, z):
     require(
         len(profiles) == count
         and {token for _, token in profiles} == slots.keys()
-        and profiles[0][0] == 75
-        and profiles[-1][0] < z,
+        and profiles[0][0] == 75,
         "profile equality",
     )
     found = []
     for i, (pos, token) in enumerate(profiles):
+        if found:
+            rating_end = q + 96 * u(x, q - 16, 16)
+            require(pos - 1 >= rating_end + 32, "overlapping profile")
+        else:
+            require(pos + 216 <= z, "overlapping board")
         tail = pos + 216
         for _ in range(2):
             length = u(x, tail, 32)
             tail += 32 + 8 * length
-            require(0 < length <= 256 and tail <= n and not u(x, tail - 8, 8), "profile span")
+            require(
+                0 < length <= 256 and tail <= (n if found else z) and not u(x, tail - 8, 8),
+                "profile span",
+            )
+        require(tail + 337 <= (n if found else z), "short profile")
         length = u(x, tail + 305, 32)
         boundary = tail + 337 + 8 * length
         require(boundary + 57 <= n, "profile bounds")
@@ -50,7 +58,10 @@ def contributor(x, n, p, q, z):
             found.append(token)
         else:
             require(
-                not length and not u(x, boundary, 32) and not u(x, boundary + 41, 16),
+                boundary + 57 <= (n if found else z)
+                and not length
+                and not u(x, boundary, 32)
+                and not u(x, boundary + 41, 16),
                 "unexpected profile",
             )
             if i + 1 < count:
