@@ -146,6 +146,13 @@ class Recorder:
                 "foreign status",
             )
         temp = self.cache.temp
+        try:
+            self.refresh(temp, state)
+        except OSError:
+            self.next_check = 0
+            watchlog.show("Could not refresh diagnostic status.", "WARNING")
+
+    def refresh(self, temp, state):
         with temp.open("xb") as output:
             output.write(
                 encoded(dict(self.stats, state=state, timestamp=int(time.time()), kind="watch/1"))
@@ -172,7 +179,7 @@ class Recorder:
                 supported=match["supported"],
                 unchecked=match["unchecked"],
             )
-        self.cache.save(
+        self.persist(
             dict(
                 version=1,
                 profile=self.profile,
@@ -189,6 +196,16 @@ class Recorder:
                 prediction=prediction,
             )
         )
+
+    def persist(self, record):
+        try:
+            self.cache.save(record)
+        except ValueError, OSError:
+            self.stats["gaps"] += 1
+            watchlog.show(
+                "Private result not retained. Check diagnostic space and access.", "WARNING"
+            )
+            return
         self.stats["saved"] += 1
         self.update("tracking")
 

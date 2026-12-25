@@ -244,3 +244,21 @@ def test_recover_private_write(tmp_path, monkeypatch):
     cache.cleanup()
     assert not list(root.glob("result-*.part"))
     assert len(list(root.glob("*.json"))) == 1
+
+
+def test_pressure_separate_from_database(tmp_path, monkeypatch, capsys):
+    import diagnostics
+    import watch
+    from test_occurrence import packets
+
+    root = tmp_path / "private"
+    root.mkdir(mode=0o700)
+    recorder = diagnostics.Recorder(root, b"fake")
+    monkeypatch.setattr(diagnostics, "LIMIT", 1)
+    stream = watch.Stream()
+    first, last = packets()
+    flow = (1, 2, 3, b"peer", 4)
+    assert not stream.push(flow, 5, first, recorder, (5, 3, 9))
+    (result,) = stream.push(flow, 6, last, recorder, (6, 3, 9))
+    assert result["values"]["place"] == 2 and recorder.stats["saved"] == 0
+    assert recorder.stats["gaps"] == 1 and "WARNING" in capsys.readouterr().out
