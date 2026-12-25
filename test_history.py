@@ -114,3 +114,25 @@ def test_rating_missing_reasons(tmp_path):
 
         assert details[LABELS[32]]["reason"] == "unchecked"
         assert details[LABELS[33]]["reason"] == "absent"
+
+
+def test_enrichment_parser_receipts(tmp_path):
+    match = sample()
+    partial = dict(match, link=None, cards=[("unknown", None)] * 4, supported=False)
+    with closing(history.open_db(tmp_path / "history")) as db:
+        history.save(db, "p", partial, "watch")
+        with pytest.raises(ValueError):
+            history.save(db, "p", partial, "watch", True)
+        db.execute("update matches set parser=1")
+        db.execute("update receipts set parser=1")
+        db.commit()
+        history.save(db, "p", partial, "watch")
+        assert db.execute("select parser from matches").fetchone() == (1,)
+        history.save(db, "p", match, "watch")
+        history.save(db, "p", partial, "watch")
+        assert db.execute("select parser from matches").fetchone() == (2,)
+        assert db.execute("select parser from receipts order by parser").fetchall() == [
+            (1,),
+            (2,),
+            (2,),
+        ]

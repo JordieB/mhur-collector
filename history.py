@@ -22,7 +22,7 @@ def open_db(path):
         raise
 
 
-def identify(db, profile, data, now):
+def identify(db, profile, data, now, parser):
     stream, ns, proof = data["stream"], data["at"], data["link"]
     db.execute(queries.INSERT_INTO_PROFILES, (profile, proof))
     if proof:
@@ -40,26 +40,28 @@ def identify(db, profile, data, now):
         require(len(hits) == 1 and hits[0][1] == profile, "ambiguous occurrence")
         game = hits[0][0]
         if proof:
-            db.execute(queries.UPDATE_MATCHES, (data["supported"], game))
+            db.execute(queries.UPDATE_MATCHES, (data["supported"], parser, data["supported"], game))
         return game
     quality = "linked" if proof else "unlinked"
     return db.execute(
         queries.INSERT_INTO_MATCHES,
-        (profile, stream, ns, now, quality, data["supported"]),
+        (profile, stream, ns, now, quality, parser, data["supported"]),
     ).fetchone()[0]
 
 
-def save(db, profile, data, source):
+def save(db, profile, data, source, parser=2):
     validate(profile, data, source)
+    require(type(parser) is int and parser in (1, 2), "parser version")
     now = time.time_ns()
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     with db:
         db.execute("begin immediate")
-        game = identify(db, profile, data, now)
-        merge(db, game, data)
+        game = identify(db, profile, data, now, parser)
+        if merge(db, game, data):
+            db.execute(queries.UPDATE_PARSER, (parser, game))
         db.execute(
             queries.INSERT_INTO_RECEIPTS,
-            (game, digest, source, now),
+            (game, digest, source, parser, now),
         )
     return game
 
@@ -68,12 +70,14 @@ CATEGORIES = ("damage", "kos", "recovered", "rescued")
 
 
 def merge(db, game, data):
+    stronger = False
     old_values = dict(db.execute(queries.GET_FIELDS, (game,)))
     for key in FIELDS:
         value = data["values"][key]
         if old_values.get(key) is not None:
             require(value is None or value == old_values[key], "personal conflict")
             continue
+        stronger |= value is not None
         reason = (
             None if value is not None else "unchecked" if key in data["unchecked"] else "absent"
         )
@@ -88,10 +92,13 @@ def merge(db, game, data):
         if category in existing and existing[category][0] != "unknown":
             require(state == "unknown" or (state, score) == existing[category], "award conflict")
             continue
+        stronger |= state != "unknown"
         db.execute(
             queries.INSERT_INTO_CARDS,
             (game, category, state, score),
         )
+
+    return stronger
 
 
 def validate(profile, data, source):

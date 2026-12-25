@@ -106,7 +106,7 @@ class Queue:
     def seal(self, profile, data, source):
         history.validate(profile, data, source)
         history.preflight(self.db, profile, data)
-        blob = encoded([profile, data, source])
+        blob = encoded([profile, data, source, 2])
         ordinary(self.root, True)
         used = sum(ordinary(path).st_size for path in self.root.iterdir())
         require(used + len(blob) <= self.budget, "pending limit: capture paused")
@@ -146,7 +146,11 @@ class Queue:
                     path.unlink()
                     continue
                 raise ValueError("incomplete pending record")
-            profile, data, source = json.loads(blob)
+            row = json.loads(blob)
+            if len(row) == 3:
+                row.append(1)
+            profile, data, source, parser = row
+            require(type(parser) is int and parser in (1, 2), "parser version")
             history.validate(profile, data, source)
             if expired and path.suffix != ".done":
                 warn(
@@ -162,7 +166,7 @@ class Queue:
             if path.suffix != ".done":
                 active = transition(path, ".processing")
                 try:
-                    saved = history.save(self.db, profile, data, source)
+                    saved = history.save(self.db, profile, data, source, parser)
                 except Exception as exc:
                     watchlog.debug(f"save failed: {watchlog.category(exc)}")
                     failed = True

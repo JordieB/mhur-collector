@@ -52,7 +52,7 @@ def test_completion_without_supported_mode(tmp_path):
         row = result["history"][0]
         assert (
             row["basis"] == "final_packet_utc_ns"
-            and row["parser"] == 1
+            and row["parser"] == 2
             and row["ingested"] > row["ns"]
         )
         assert row["fields"]["survival_seconds"]["unit"] == "seconds"

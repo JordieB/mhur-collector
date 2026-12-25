@@ -51,7 +51,7 @@ UPDATE_PROFILES = """update profiles set proof = ?
 where profile = ? and (proof is null or proof = ?)
 """
 
-INSERT_INTO_RECEIPTS = """insert into receipts values (?, ?, ?, 1, ?) on conflict do nothing
+INSERT_INTO_RECEIPTS = """insert into receipts values (?, ?, ?, ?, ?) on conflict do nothing
 """
 
 INSERT_INTO_FIELDS = """insert into fields values (?, ?, ?, ?) on conflict (game, metric)
@@ -64,14 +64,25 @@ INSERT_INTO_CARDS = """insert into cards values (?, 'last', ?, ?, ?) on conflict
 do update set outcome = excluded.outcome, score = excluded.score
 """
 
-UPDATE_MATCHES = """update matches set quality = 'linked', supported = MAX(supported, ?)
+UPDATE_MATCHES = """update matches set
+    parser
+    = case
+        when quality = 'unlinked' or supported < ? then MAX(parser, ?) else
+            parser
+    end,
+    quality = 'linked',
+    supported = MAX(supported, ?)
 where id = ?
 """
 
 INSERT_INTO_MATCHES = """insert into matches (
     profile, stream, occurred, ingested, basis, quality, parser, supported
 )
-values (?, ?, ?, ?, 'final_packet_utc_ns', ?, 1, ?) returning id
+values (?, ?, ?, ?, 'final_packet_utc_ns', ?, ?, ?) returning id
+"""
+
+UPDATE_PARSER = """update matches set parser = MAX(parser, ?)
+where id = ?
 """
 
 CHECK_PROFILE = """select
