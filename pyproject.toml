@@ -9,6 +9,9 @@ description = "Local MHUR result collection and offline parsing"
 requires-python = ">=3.14"
 license = "AGPL-3.0-only"
 
+[project.scripts]
+mhur-collector = "mhur_collector.cli:main"
+
 [tool.hatch.envs.default]
 python = "3.14"
 skip-install = false
