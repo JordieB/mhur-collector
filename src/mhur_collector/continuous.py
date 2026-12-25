@@ -2,9 +2,9 @@
 
 import sys
 import datetime as dt, os, queue, subprocess, threading, time, uuid
-import durable_capture as d
-import owned as o
-import retention as r
+from mhur_collector import durable_capture as d
+from mhur_collector import owned as o
+from mhur_collector import retention as r
 
 LIMIT = 1800
 
@@ -161,7 +161,7 @@ def capture():
     worker = threading.Thread(target=tail, args=(raw, root, inbox), daemon=True)
     worker.start()
     print(root, flush=True)
-    print("After the match run in a second window: python -B mhur.py stop", root.name, flush=True)
+    print("After the match run in a second window: python -B launch.py stop", root.name, flush=True)
     start = time.monotonic()
     try:
         proc = subprocess.Popen(

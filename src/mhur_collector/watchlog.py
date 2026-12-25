@@ -29,7 +29,7 @@ def unavailable():
 
 @contextmanager
 def session(home):
-    import outbox
+    from mhur_collector import outbox
 
     global _stream, active
     active = True

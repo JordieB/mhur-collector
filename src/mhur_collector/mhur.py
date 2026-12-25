@@ -5,9 +5,9 @@ import re
 import sys
 from pathlib import Path
 
-import continuous as capture
-import retention as r
-import watchlog
+from mhur_collector import continuous as capture
+from mhur_collector import retention as r
+from mhur_collector import watchlog
 
 
 def operation_lock(lock):
@@ -69,7 +69,7 @@ def operate(args):
                 and not str(path.resolve()).startswith("\\\\"),
                 "local files only",
             )
-    from match_export import replay
+    from mhur_collector.match_export import replay
 
     return replay(source, side, recover)
 
@@ -104,7 +104,7 @@ def main(argv=None):
     replay.add_argument(
         "--recover", action="store_true", help="Build a separate journal from raw and compare."
     )
-    import player
+    from mhur_collector import player
 
     player.register(sub)
     args = cli.parse_args(argv)

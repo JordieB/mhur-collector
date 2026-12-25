@@ -6,18 +6,18 @@ import os
 import json
 import re
 import time
-import imports
-import outbox
-import retention
-import watch
-import watchlog
-import diagnostics
-import migrations
+from mhur_collector import imports
+from mhur_collector import outbox
+from mhur_collector import retention
+from mhur_collector import watch
+from mhur_collector import watchlog
+from mhur_collector import diagnostics
+from mhur_collector import migrations
 import sqlite3
 
-import readout
-import history
-from framing import require
+from mhur_collector import readout
+from mhur_collector import history
+from mhur_collector.framing import require
 
 
 def register(sub):
@@ -142,7 +142,7 @@ def operate(args, lock, doctor):
         migrations.upgrade(db)
         queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
         if args.command == "reprocess-diagnostics":
-            import recheck
+            from mhur_collector import recheck
 
             print(json.dumps(recheck.apply(home, queue, args.profile), allow_nan=False))
             return 0

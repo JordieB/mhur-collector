@@ -6,14 +6,14 @@ import subprocess
 import threading
 from time import monotonic, time_ns
 import datetime as dt
-import watchlog
+from mhur_collector import watchlog
 
-from owned import Scope
-from occurrence import Stream
+from mhur_collector.owned import Scope
+from mhur_collector.occurrence import Stream
 
-import durable_capture as adapter
-from framing import require
-import retention
+from mhur_collector import durable_capture as adapter
+from mhur_collector.framing import require
+from mhur_collector import retention
 
 
 def frames(pipe):

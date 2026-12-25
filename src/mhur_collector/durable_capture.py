@@ -4,8 +4,8 @@ import ctypes as ct
 import json
 import argparse, ipaddress, struct, subprocess, threading, time, uuid
 from pathlib import Path
-import retention as r
-from retention import check as require
+from mhur_collector import retention as r
+from mhur_collector.retention import check as require
 
 GAME = r"C:\Program Files (x86)\Steam\steamapps\common\My Hero Ultra Rumble\HerovsGame\Binaries\Win64\MHUR.exe"
 EXE = Path(r"C:\Program Files\Wireshark\dumpcap.exe")
@@ -281,8 +281,12 @@ def run():
     r.event(directory, status="stopped", match_completeness="unknown")
 
 
-if __name__ == "__main__":
+def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--authorized-game-session", action="store_true", required=True)
     ap.parse_args()
     run()
+
+
+if __name__ == "__main__":
+    main()
