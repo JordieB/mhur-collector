@@ -41,3 +41,31 @@ def test_recheck_requires_verified_ranges(tmp_path):
         part[i] += 20
         with pytest.raises(ValueError):
             recheck.decode(dict(record, parts=[record["parts"][0], part]))
+
+
+def test_private_recheck_cli(tmp_path, capsys):
+    from test_player import invoke
+    import launch
+
+    record, expected = observe(tmp_path)
+    home = tmp_path / "mhur-history"
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        weak = dict(expected, link=None, cards=[("unknown", None)] * 4, supported=False)
+        history.save(db, "p", weak, "watch", 1)
+
+    args = ["reprocess-diagnostics", "--local", str(tmp_path), "--profile"]
+    assert launch.run([*args, "other"]) == 0
+    assert json.loads(capsys.readouterr().out)["results"] == []
+    for _ in range(2):
+        result = invoke(tmp_path, "reprocess-diagnostics")
+        assert result["results"][0]["status"] == "completed"
+        assert record["stream"] not in json.dumps(result)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        assert db.execute("SELECT parser, quality, supported FROM matches").fetchall() == [
+            (2, "linked", 1)
+        ]
+        assert db.execute("SELECT count(*) FROM receipts WHERE parser=2").fetchone() == (1,)
+        assert db.execute("SELECT count(*) FROM cards WHERE outcome='own'").fetchone() == (2,)
+    path = next((tmp_path / "mhur-diagnostics").glob("*-*.json"))
+    path.write_bytes(path.read_bytes() + b" ")
+    assert launch.run([*args, "p"]) == 3

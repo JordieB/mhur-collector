@@ -37,3 +37,23 @@ def decode(record):
     if match:
         match.update(stream=record["stream"], at=record["at"])
     return match, sorted(set(issues))
+
+
+def apply(home, queue, profile):
+    import json
+    import diagnostics
+    import history
+
+    cache = diagnostics.Cache(home.parent / "mhur-diagnostics", queue.owner)
+    results = []
+    for path in sorted(cache.root.glob("*-*.json")):
+        record = json.loads(cache.read(path))
+        if record["profile"] != profile:
+            continue
+        match, issues = decode(record)
+        item = dict(status="abstained", issues=issues)
+        if match:
+            game = history.save(queue.db, profile, match, "watch")
+            item.update(status="completed", id=game, values=match["values"], cards=match["cards"])
+        results.append(item)
+    return dict(results=results, parser=2)

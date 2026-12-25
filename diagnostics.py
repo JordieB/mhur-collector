@@ -56,6 +56,14 @@ class Cache:
     def tag(self, stamp, blob):
         return hmac.digest(self.owner, b"result/1:" + stamp.encode() + blob, "sha256").hex()
 
+    def read(self, path):
+        ordinary(self.root, True)
+        require(path.parent == self.root and ordinary(path).st_size <= LIMIT, "unexpected evidence")
+        stamp, checksum = path.stem.split("-")
+        blob = path.read_bytes()
+        require(self.tag(stamp, blob) == checksum, "invalid checksum")
+        return blob
+
     def cleanup(self):
         ordinary(self.root, True)
         used = 0
@@ -96,8 +104,8 @@ class Cache:
                 size <= LIMIT and re.fullmatch(r"\d{1,12}-[a-f0-9]{64}\.json", path.name),
                 "unexpected evidence",
             )
-            stamp, checksum = path.stem.split("-")
-            require(self.tag(stamp, path.read_bytes()) == checksum, "invalid checksum")
+            stamp = path.stem.split("-")[0]
+            self.read(path)
             if time.time() - int(stamp) >= 86400:
                 path.unlink()
                 watchlog.show("Expired diagnostic removed.", "WARNING")

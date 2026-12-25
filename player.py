@@ -21,7 +21,15 @@ from framing import require
 
 
 def register(sub):
-    for action in ("watch", "import-history", "retry", "summary", "history", "detail"):
+    for action in (
+        "watch",
+        "import-history",
+        "retry",
+        "reprocess-diagnostics",
+        "summary",
+        "history",
+        "detail",
+    ):
         cmd = sub.add_parser(action, allow_abbrev=False)
         cmd.add_argument(
             "--profile", required=True, help="local alias, 1..32 plain letters, digits, - or _"
@@ -33,7 +41,7 @@ def register(sub):
             help="private parent of mhur-history",
         )
         cmd.set_defaults(player=True)
-        if action in ("watch", "import-history", "retry"):
+        if action in ("watch", "import-history", "retry", "reprocess-diagnostics"):
             cmd.add_argument("--pending-bytes", type=int, default=1048576)
             cmd.add_argument("--pending-seconds", type=int, default=86400)
         else:
@@ -133,6 +141,11 @@ def operate(args, lock, doctor):
             watchlog.show("Backup verified. Private result diagnostics enabled.")
         migrations.upgrade(db)
         queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
+        if args.command == "reprocess-diagnostics":
+            import recheck
+
+            print(json.dumps(recheck.apply(home, queue, args.profile), allow_nan=False))
+            return 0
         watching = args.command == "watch"
         session = watchlog.session(home) if watching else nullcontext()
         if watching and args.diagnostics:
