@@ -51,13 +51,13 @@ def test_away_from_sources(tmp_path):
 
 
 def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
-    import launch
-    import mhur
-    import watch
-    import history
+    from mhur_collector import cli as launch
+    from mhur_collector import mhur
+    from mhur_collector import watch
+    from mhur_collector import history
     import threading
     from test_import import session
-    from owned import Scope
+    from mhur_collector.owned import Scope
 
     raw, side = session(tmp_path)
     t0, t1 = Scope.read(side).times
@@ -107,7 +107,7 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
 
 
 def test_profile_error_is_local(tmp_path, capsys):
-    import launch
+    from mhur_collector import cli as launch
 
     raw, side = session(tmp_path)
     args = [
@@ -144,7 +144,7 @@ def test_human_view(tmp_path):
 
 
 def test_exact_time():
-    import readout
+    from mhur_collector import readout
     import pytest
 
     value = readout.bound("2026-02-04T16:00:02.034000001Z")
@@ -156,9 +156,9 @@ def test_exact_time():
 
 
 def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
-    import launch
-    import mhur
-    import watch
+    from mhur_collector import cli as launch
+    from mhur_collector import mhur
+    from mhur_collector import watch
 
     args = ["watch", "--accept-owned-udp", "--profile", "privatealias", "--local", str(tmp_path)]
     monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)

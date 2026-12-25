@@ -5,8 +5,8 @@ from contextlib import closing
 
 import pytest
 
-import history
-import outbox
+from mhur_collector import history
+from mhur_collector import outbox
 from test_history import sample
 
 

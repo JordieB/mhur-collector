@@ -1,4 +1,4 @@
-from leaderboard import (
+from mhur_collector.leaderboard import (
     Entry,
     encode,
     fragments,

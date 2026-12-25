@@ -5,9 +5,9 @@ from contextlib import closing
 
 import pytest
 
-import history
-import owned
-import outbox
+from mhur_collector import history
+from mhur_collector import owned
+from mhur_collector import outbox
 from test_cli_positive import packet
 from test_occurrence import packets
 
@@ -37,7 +37,7 @@ def session(tmp_path, payloads=None):
 
 
 def test_closed(tmp_path):
-    import imports
+    from mhur_collector import imports
 
     source, log = session(tmp_path)
     projection = tmp_path / "journal"

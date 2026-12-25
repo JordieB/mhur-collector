@@ -6,8 +6,8 @@ from contextlib import closing
 
 import pytest
 import sqlite3
-import history
-from occurrence import Stream
+from mhur_collector import history
+from mhur_collector.occurrence import Stream
 from test_occurrence import packets
 
 
@@ -97,8 +97,8 @@ def test_write_fault(tmp_path):
 
 def test_rating_missing_reasons(tmp_path):
     from test_board import pair, message
-    from occurrence import completion
-    from leaderboard import put
+    from mhur_collector.occurrence import completion
+    from mhur_collector.leaderboard import put
 
     args = list(pair(message()))
     _, x, n, p, rank, q, rating = args
@@ -110,7 +110,7 @@ def test_rating_missing_reasons(tmp_path):
     with closing(history.open_db(tmp_path / "db")) as db:
         history.save(db, "p", dict(data, stream="f" * 64, at=100), "watch")
         details = history.report(db, "p")["history"][0]["fields"]
-        from collector import LABELS
+        from mhur_collector.collector import LABELS
 
         assert details[LABELS[32]]["reason"] == "unchecked"
         assert details[LABELS[33]]["reason"] == "absent"

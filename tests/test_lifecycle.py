@@ -3,11 +3,11 @@
 import json
 import queue
 
-import continuous
-import demo
-import durable_capture as d
-import launch
-import retention
+from mhur_collector import continuous
+from mhur_collector import demo
+from mhur_collector import durable_capture as d
+from mhur_collector import cli as launch
+from mhur_collector import retention
 
 
 def test_demo_is_temporary(tmp_path, monkeypatch):

@@ -2,7 +2,7 @@
 
 from test_board import message, pair
 from test_synthetic_result import body, envelope
-from leaderboard import put
+from mhur_collector.leaderboard import put
 
 
 def packets(data=None, sequence=1023):
@@ -15,7 +15,7 @@ def packets(data=None, sequence=1023):
 
 
 def test_completions():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     stream = Stream()
     first, last = packets()
@@ -31,7 +31,7 @@ def test_completions():
 
 
 def test_completion_boundary():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     stream = Stream()
 
@@ -54,7 +54,7 @@ def test_completion_boundary():
 
 
 def test_overlap_key():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     def key(epoch):
         stream = Stream()
@@ -67,7 +67,7 @@ def test_overlap_key():
 
 
 def test_reasons_and_partial_retransmit():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     stream = Stream()
     a, b = packets()
@@ -87,7 +87,7 @@ def test_reasons_and_partial_retransmit():
 
 
 def test_reused_sequence_after_incomplete_match():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     first, last = packets()
     for stale in (first, packets(message(owner=4))[0]):
@@ -100,7 +100,7 @@ def test_reused_sequence_after_incomplete_match():
 
 
 def test_limit_applies_to_unfinished_flows_only():
-    from occurrence import Stream
+    from mhur_collector.occurrence import Stream
 
     stream = Stream()
     first, last = packets()
@@ -121,8 +121,8 @@ def test_limit_applies_to_unfinished_flows_only():
 
 
 def test_stream_and_retained_fragments_agree(tmp_path):
-    from occurrence import Stream
-    import diagnostics
+    from mhur_collector.occurrence import Stream
+    from mhur_collector import diagnostics
 
     recorder = diagnostics.Recorder(tmp_path, b"local")
     flow = (1, 2, 3, b"test", 4)
