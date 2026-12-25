@@ -195,3 +195,21 @@ def test_setup_failure(tmp_path, monkeypatch):
         == 3
     )
     assert json.loads((root / "health.json").read_bytes())["state"] == "error"
+
+
+def test_interrupted_health_update(tmp_path):
+    import diagnostics
+
+    root = tmp_path / "temporary"
+    root.mkdir(mode=0o700)
+    first = diagnostics.Recorder(root, b"fake")
+    stale = root / "health.part"
+    stale.write_bytes(first.path.read_bytes())
+    second = diagnostics.Recorder(root, b"fake")
+    second.update("tracking")
+    assert stale.exists() and json.loads(second.path.read_bytes())["state"] == "tracking"
+    second.path.unlink()
+    second.path.hardlink_to(stale)
+    with pytest.raises(ValueError):
+        second.update("stopped")
+    assert json.loads(stale.read_bytes())["state"] == "startup"

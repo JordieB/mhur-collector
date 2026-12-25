@@ -42,12 +42,13 @@ def preserve(home, db):
         require(check.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "bad backup")
 
 
-LIMIT = 8 * 1024 * 1024 - 1024
+LIMIT = 8 * 1024 * 1024 - 1536
 
 
 class Cache:
     def __init__(self, root, owner):
         self.owner = owner
+        self.temp = root / ("health-" + self.tag("0", b"health") + ".part")
         validate_location(root)
         self.root = root
         self.cleanup()
@@ -60,7 +61,11 @@ class Cache:
         used = 0
         for path in self.root.iterdir():
             size = ordinary(path).st_size
-            if path.name == "health.json":
+            if path == self.temp:
+                require(size <= 512, "oversize status")
+                path.unlink()
+                continue
+            if path.name in ("health.json", "health.part"):
                 require(
                     size <= 512 and json.loads(path.read_bytes()).get("kind") == "watch/1",
                     "foreign status",
@@ -108,7 +113,14 @@ class Recorder:
         if now >= self.next_check:
             self.cache.cleanup()
             self.next_check = now + 30
-        temp = self.path.with_suffix(".part")
+        ordinary(self.cache.root, True)
+        if os.path.lexists(self.path):
+            require(
+                ordinary(self.path).st_size <= 512
+                and json.loads(self.path.read_bytes()).get("kind") == "watch/1",
+                "foreign status",
+            )
+        temp = self.cache.temp
         with temp.open("xb") as output:
             output.write(
                 encoded(dict(self.stats, state=state, timestamp=int(time.time()), kind="watch/1"))
