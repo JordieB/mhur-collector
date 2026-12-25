@@ -55,3 +55,84 @@ def test_retention(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         diagnostics.Cache(root, b"synthetic")
     assert foreign.read_bytes() == b"unrelated"
+
+
+def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
+    import launch
+    import mhur
+    import watch
+    import owned
+    import io
+    from test_import import session
+    from test_occurrence import packets
+    from test_synthetic_result import body
+    from leaderboard import put
+
+    root = tmp_path / "mhur-diagnostics"
+    root.mkdir(mode=0o700)
+    home = tmp_path / "mhur-history"
+    outbox.prepare(home)
+    log = home / "watch-debug.log"
+    log.write_bytes(b"2026-01-01 00:00:00 DEBUG MHUR watch diagnostics v1\n")
+    old = log.read_bytes()
+    x, n = body()
+    invalid = packets((put(x, 16 + 6 * 128 + 32, 32, 99), n))
+    source, side = session(tmp_path, [b"unrelated", *invalid, *packets()])
+    stamps = iter(owned.Scope.read(side).times)
+
+    class Feed:
+        def __init__(self, *args):
+            self.source = io.BytesIO(source.read_bytes())
+            self.finished = watch.threading.Event()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.source.close()
+
+        def take(self):
+            return [] if self.source.tell() else list(watch.frames(self.source))
+
+    def fail(*args):
+        raise OSError("unprinted private fault")
+
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "Feed", Feed)
+    monkeypatch.setattr(watch, "time_ns", lambda: next(stamps))
+    monkeypatch.setattr(
+        watch, "snapshot", lambda meta: (dict(pid=1, started=1, ip="192.0.2.1"), {12345: 1})
+    )
+    monkeypatch.setattr(history, "save", fail)
+    assert (
+        launch.run(
+            [
+                "watch",
+                "--profile",
+                "p",
+                "--local",
+                str(tmp_path),
+                "--accept-owned-udp",
+                "--diagnostics",
+            ]
+        )
+        == 3
+    )
+    assert "Backup verified" in capsys.readouterr().out
+    assert next(home.glob("before-*/watch-debug.log")).read_bytes() == old
+    status = json.loads((root / "health.json").read_bytes())
+    assert status["state"] == "error" and status["frames"] == 5 and status["saved"] == 2
+    records = [json.loads(p.read_bytes()) for p in root.glob("*-*.json")]
+    assert len(records) == 2
+    assert status["committed"] == 0
+    assert all(r["profile"] == "p" and r["pid"] == 1 for r in records)
+    import diagnostics
+
+    with pytest.raises(ValueError):
+        diagnostics.Cache(root, b"different installation")
+    assert {r["prediction"]["status"] for r in records} == {"completed", "abstained"}
+    for record in records:
+        assert all(a < ns <= b for ns, a, b, _, _ in record["parts"])
+        assert len(record["parts"]) == 2
+        assert "192.0.2.1" not in str(record)
+    assert len(list((home / "pending").glob("*.failed"))) == 1
