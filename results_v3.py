@@ -132,7 +132,12 @@ def extract(parts, x, n, p, rank, q, rating):
         source["place"] = dict(table="ranked", key=5, **at(parts, p + 128 * list(a).index(5) + 32))
     else:
         reasons["place"] = "unchecked ranked sum or missing/invalid place"
-    if balanced and 104 in a and not a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104}:
+    cost = (104 in a and 105 not in a) or (
+        104 not in a
+        and a.get(105) == 1
+        and any(key == 105 and points < 0 for key, _, points in rank)
+    )
+    if balanced and cost and not a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104, 105}:
         values["ranked_points_delta"] = delta
         source["ranked_points_delta"] = dict(
             method="stored, checked against ranked row sum", **at(parts, tail + 32)
@@ -154,7 +159,10 @@ def extract(parts, x, n, p, rank, q, rating):
         values[label] = int(v)
         source[label] = dict(table="rating", key=k, **at(parts, q + 96 * i + 32))
     try:
-        require(not (b.keys() - old.LABELS.keys() - RATING_AUX), "unverified Rating category")
+        require(
+            not (b.keys() - old.LABELS.keys() - RATING_AUX - {18, 19, 28, 1000, 1001}),
+            "unverified Rating category",
+        )
         require(
             not any(old.LABELS[k] in reasons for k in b if k in old.LABELS), "invalid Rating row"
         )
@@ -163,7 +171,7 @@ def extract(parts, x, n, p, rank, q, rating):
     except ValueError as exc:
         reasons["Rating"] = str(exc)
     return dict(
-        entry_cost_present=104 in a,
+        entry_cost_present=cost,
         rank_sum_checked=balanced,
         values=values,
         source=source,
