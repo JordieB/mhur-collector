@@ -125,8 +125,11 @@ def test_personal_tables_can_precede_later_empty_profiles():
         empty = (word >> cut) & ((1 << (after - cut)) - 1)
         prefix = (word & ((1 << cut) - 1)) | (word >> after) << cut
         end = bits - (after - cut)
+        overlap = prefix | empty << (end + 1)
+        assert board.evaluate(*pair((overlap, bits + 1)))[0] is None
+        end += 16
         x = prefix | empty << (end + 1)
-        n = bits + 1
+        n = bits + 17
         link, cards, supported = board.evaluate(*pair((x, n)))
         assert link and supported and cards[0] == ("other", None)
         assert board.evaluate(*pair((x ^ (1 << (end + 2)), n)))[0] is None
@@ -150,3 +153,22 @@ def test_report_board_structure_without_foreign_values():
         issues = []
         board.evaluate(parts, x ^ (1 << (start + bit)), n, p, rank, q, rating, issues=issues)
         assert issues == [expected]
+
+
+def test_roster_cannot_start_inside_ranked_checksum():
+    import board
+
+    parts, x, n, p, rank, q, rating = pair(message())
+    offset = q - 32 - 8 * 217
+    low = x & ((1 << offset) - 1)
+    for amount in (0, 1, 16, 32, 48, 64):
+        overlap = offset - p - 128 * len(rank) - 64 + amount
+        changed = (low & ((1 << (offset - overlap)) - 1)) | (x >> offset) << (offset - overlap)
+        if not amount:
+            assert board.evaluate(parts, changed, n - overlap, p, rank, q - overlap, rating)[2]
+            continue
+        assert board.evaluate(parts, changed, n - overlap, p, rank, q - overlap, rating) == (
+            None,
+            [board.UNKNOWN] * 4,
+            False,
+        )

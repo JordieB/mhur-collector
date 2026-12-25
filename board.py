@@ -3,6 +3,7 @@
 from hashlib import sha256
 
 from framing import require, u
+from personal_v2 import sections
 from leaderboard import locate, CATEGORIES
 
 
@@ -11,6 +12,8 @@ def contributor(x, n, p, q, z):
     count = u(x, 58, 16)
     require(1 <= count <= 24, "profile count")
     start = q - 32 - 217 * count
+    require(p >= 16 and z >= 75, "short profile area")
+    require(start >= p + 128 * u(x, p - 16, 16) + 64, "overlapping ranked trailer")
     require(start > p > z, "roster bounds")
     require(u(x, start, 16) == count, "roster count")
     slots = {}
@@ -37,8 +40,8 @@ def contributor(x, n, p, q, z):
     found = []
     for i, (pos, token) in enumerate(profiles):
         if found:
-            rating_end = q + 96 * u(x, q - 16, 16)
-            require(pos - 1 >= rating_end + 32, "overlapping profile")
+            rating_end = sections(x, n, q, u(x, q - 16, 16))[-1]
+            require(pos - 1 >= rating_end, "overlapping profile")
         else:
             require(pos + 216 <= z, "overlapping board")
         tail = pos + 216
