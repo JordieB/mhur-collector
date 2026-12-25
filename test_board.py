@@ -130,3 +130,23 @@ def test_personal_tables_can_precede_later_empty_profiles():
         link, cards, supported = board.evaluate(*pair((x, n)))
         assert link and supported and cards[0] == ("other", None)
         assert board.evaluate(*pair((x ^ (1 << (end + 2)), n)))[0] is None
+
+
+def test_report_board_structure_without_foreign_values():
+    import board
+
+    parts, x, n, p, rank, q, rating = pair(message())
+    start = p - 185 - 224 * 8
+    for bit, expected in [
+        (0, "phase count"),
+        (16, "row 0 width"),
+        (32 + 40 * 2 + 4, "row 0 card 2 reference"),
+        (16 + 176, "row 0 ordinal"),
+        (16 + 208, "row 0 trailer"),
+        (16 + 8 * 224, "category count"),
+        (32 + 8 * 224, "category 0 order"),
+        (q - 32 - 217 * 8 - start, "roster count"),
+    ]:
+        issues = []
+        board.evaluate(parts, x ^ (1 << (start + bit)), n, p, rank, q, rating, issues=issues)
+        assert issues == [expected]

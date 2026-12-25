@@ -3,7 +3,7 @@
 from hashlib import sha256
 
 from framing import require, u
-from leaderboard import locate
+from leaderboard import locate, CATEGORIES
 
 
 def contributor(x, n, p, q, z):
@@ -11,14 +11,17 @@ def contributor(x, n, p, q, z):
     count = u(x, 58, 16)
     require(1 <= count <= 24, "profile count")
     start = q - 32 - 217 * count
-    require(start > p > z and q <= n and u(x, start, 16) == count, "roster")
+    require(start > p > z, "roster bounds")
+    require(u(x, start, 16) == count, "roster count")
     slots = {}
     for i in range(count):
         pos = start + 16 + 217 * i
-        require(not u(x, pos, 1) and u(x, pos + 1, 32) == 19, "slot")
-        require(not u(x, pos + 177, 40), "slot trailer")
+        require(not u(x, pos, 1), f"slot {i} flag")
+        require(u(x, pos + 1, 32) == 19, f"slot {i} size")
+        require(not u(x, pos + 177, 40), f"slot {i} trailer")
         token = u(x, pos + 33, 152)
-        require(token and token not in slots, "missing or ambiguous slot")
+        require(token, f"slot {i} empty")
+        require(token not in slots, f"slot {i} duplicate")
         slots[token] = i
 
     profiles = []
@@ -28,12 +31,9 @@ def contributor(x, n, p, q, z):
         token = u(x, pos + 32, 152)
         if token in slots and pos != start + 17 + 217 * slots[token]:
             profiles.append((pos, token))
-    require(
-        len(profiles) == count
-        and {token for _, token in profiles} == slots.keys()
-        and profiles[0][0] == 75,
-        "profile equality",
-    )
+    require(len(profiles) == count, "profile cardinality")
+    require({token for _, token in profiles} == slots.keys(), "profile correspondence")
+    require(profiles[0][0] == 75, "first profile offset")
     found = []
     for i, (pos, token) in enumerate(profiles):
         if found:
@@ -70,6 +70,22 @@ def contributor(x, n, p, q, z):
     return sha256(found[0].to_bytes(19, "little")).hexdigest(), slots[found[0]]
 
 
+def check_layout(x, start, rank_count, slots):
+    require(u(x, start, 16) == 8, "phase count")
+    for i in range(8):
+        row = start + 16 + i * 224
+        require(u(x, row, 16) == 4, f"row {i} width")
+        require(u(x, row + 176, 32) == i, f"row {i} ordinal")
+        require(not u(x, row + 208, 16), f"row {i} trailer")
+        for j in range(4):
+            require(u(x, row + 16 + 40 * j, 8) < slots, f"row {i} card {j} reference")
+    end = start + 16 + 224 * 8
+    require(u(x, end, 16) == 4, "category count")
+    for j, key in enumerate(CATEGORIES):
+        require(u(x, end + 16 + 32 * j, 32) == key, f"category {j} order")
+    require(u(x, end + 153, 16) == rank_count, "rank count")
+
+
 UNKNOWN = ("unknown", None)
 
 
@@ -84,6 +100,8 @@ def evaluate(parts, x, n, p, rank, q, rating, issues=None):
             issues.append(str(exc))
         return None, unknown, False
     try:
+        if issues is not None:
+            check_layout(x, start, len(rank), u(x, 58, 16))
         offset, rows = locate(u(x, start, size), size, u(x, 58, 16), len(rank))
         require(offset == 0 and len(rows) == 8, "unsupported board")
     except ValueError as exc:
