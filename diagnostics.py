@@ -1,8 +1,9 @@
 """Temporary, opt-in local result evidence. Assumes the history writer lock."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import hmac
+import bisect
 import watchlog
 import os
 import re
@@ -89,3 +90,84 @@ class Cache:
             stream.flush()
             os.fsync(stream.fileno())
         require(path.read_bytes() == blob, "diagnostic verification failed")
+
+
+class Recorder:
+    def __init__(self, root, owner):
+        self.cache = Cache(root, owner)
+        self.started = self.pid = 0
+        self.profile = ""
+        self.next_check = 0
+        self.path = root / "health.json"
+        self.stats = dict(frames=0, saved=0, gaps=0, committed=0)
+        self.update("startup")
+
+    def update(self, state):
+        now = time.monotonic()
+        if now >= self.next_check:
+            self.cache.cleanup()
+            self.next_check = now + 30
+        temp = self.path.with_suffix(".part")
+        with temp.open("xb") as output:
+            output.write(
+                encoded(dict(self.stats, state=state, timestamp=int(time.time()), kind="watch/1"))
+            )
+        try:
+            temp.replace(self.path)
+        except PermissionError:
+            temp.unlink()
+            watchlog.show("Could not refresh diagnostic status.", "WARNING")
+
+    def frame(self, scope, ns):
+        self.stats["frames"] += 1
+        j = bisect.bisect_left(scope.times, ns)
+        return ns, scope.times[j - 1], scope.times[j]
+
+    def result(self, flow, channel, parts, x, n, stream, match):
+        prediction: dict = dict(status="abstained")
+        if match:
+            prediction.update(
+                status="completed",
+                values=match["values"],
+                cards=match["cards"],
+                linked=bool(match["link"]),
+                supported=match["supported"],
+                unchecked=match["unchecked"],
+            )
+        self.cache.save(
+            dict(
+                version=1,
+                profile=self.profile,
+                pid=self.pid,
+                data=x.to_bytes((n + 7) // 8, "little").hex(),
+                bits=n,
+                started=self.started,
+                socket=flow[1],
+                since=flow[2],
+                stream=stream,
+                channel=channel,
+                parts=[(*proof, seq, width) for proof, _, seq, width, _ in parts],
+                at=parts[-1][0][0],
+                prediction=prediction,
+            )
+        )
+        self.stats["saved"] += 1
+        self.update("tracking")
+
+
+@contextmanager
+def session(home, db, owner, profile):
+    recorder = Recorder(home.parent / "mhur-diagnostics", owner)
+    recorder.profile = profile
+    state = "error"
+    try:
+        preserve(home, db)
+        watchlog.show("Backup verified. Private result diagnostics enabled.")
+        with watchlog.session(home):
+            yield recorder
+        state = "stopped"
+    except KeyboardInterrupt:
+        state = "stopped"
+        raise
+    finally:
+        recorder.update(state)
