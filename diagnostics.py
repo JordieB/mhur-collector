@@ -97,6 +97,7 @@ class Recorder:
         self.cache = Cache(root, owner)
         self.started = self.pid = 0
         self.profile = ""
+        self.failed = False
         self.next_check = 0
         self.path = root / "health.json"
         self.stats = dict(frames=0, saved=0, gaps=0, committed=0)
@@ -156,18 +157,20 @@ class Recorder:
 
 
 @contextmanager
-def session(home, db, owner, profile):
-    recorder = Recorder(home.parent / "mhur-diagnostics", owner)
+def session(home, owner, profile):
+    root = home.parent / "mhur-diagnostics"
+    validate_location(root)
+    root.mkdir(mode=0o700, exist_ok=True)
+    recorder = Recorder(root, owner)
+
     recorder.profile = profile
     state = "error"
     try:
-        preserve(home, db)
-        watchlog.show("Backup verified. Private result diagnostics enabled.")
         with watchlog.session(home):
             yield recorder
-        state = "stopped"
+        state = "error" if recorder.failed else "stopped"
     except KeyboardInterrupt:
-        state = "stopped"
+        state = "error" if recorder.failed else "stopped"
         raise
     finally:
         recorder.update(state)

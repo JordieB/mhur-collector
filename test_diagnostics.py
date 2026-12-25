@@ -136,3 +136,62 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
         assert len(record["parts"]) == 2
         assert "192.0.2.1" not in str(record)
     assert len(list((home / "pending").glob("*.failed"))) == 1
+
+
+def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
+    import launch
+    import migrations
+    import mhur
+
+    home = tmp_path / "mhur-history"
+    outbox.prepare(home)
+    path = home / "history.sqlite"
+    with closing(sqlite3.connect(path)) as db:
+        with monkeypatch.context() as patch:
+            patch.setattr(migrations, "STEPS", migrations.STEPS[:1])
+            migrations.upgrade(db)
+    args = [
+        "watch",
+        "--profile",
+        "p",
+        "--local",
+        str(tmp_path),
+        "--accept-owned-udp",
+        "--diagnostics",
+    ]
+    monkeypatch.setattr(mhur, "doctor", lambda: False)
+    with (home / "writer.lock").open("a+b") as handle:
+        mhur.operation_lock(handle)
+        assert launch.run(args) == 3
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("pragma user_version").fetchone() == (1,)
+        assert not list(home.glob("before-*"))
+    assert launch.run(args) == 3
+    with closing(sqlite3.connect(next(home.glob("before-*/history.sqlite")))) as db:
+        assert db.execute("pragma user_version").fetchone() == (1,)
+    health = tmp_path / "mhur-diagnostics" / "health.json"
+    assert json.loads(health.read_bytes())["state"] == "error"
+
+
+def test_setup_failure(tmp_path, monkeypatch):
+    import launch
+    import mhur
+
+    root = tmp_path / "mhur-diagnostics"
+    root.mkdir(mode=0o700)
+    monkeypatch.setattr(mhur, "doctor", lambda: False)
+    assert (
+        launch.run(
+            [
+                "watch",
+                "--profile",
+                "p",
+                "--local",
+                str(tmp_path),
+                "--accept-owned-udp",
+                "--diagnostics",
+            ]
+        )
+        == 3
+    )
+    assert json.loads((root / "health.json").read_bytes())["state"] == "error"

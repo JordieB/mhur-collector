@@ -1,6 +1,6 @@
 """Foreground-only opt-in and private history controls."""
 
-from contextlib import closing, nullcontext
+from contextlib import closing, nullcontext, ExitStack
 from pathlib import Path
 import os
 import json
@@ -12,6 +12,7 @@ import retention
 import watch
 import watchlog
 import diagnostics
+import migrations
 import sqlite3
 
 import readout
@@ -123,14 +124,19 @@ def operate(args, lock, doctor):
         "pending limits",
     )
     outbox.prepare(home)
-    with (home / "writer.lock").open("a+b") as handle, closing(history.open_db(path)) as db:
+    with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:
         handle.seek(0)
         lock(handle)
+        db = stack.enter_context(closing(sqlite3.connect(path, timeout=10)))
+        if args.command == "watch" and args.diagnostics:
+            diagnostics.preserve(home, db)
+            watchlog.show("Backup verified. Private result diagnostics enabled.")
+        migrations.upgrade(db)
         queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
         watching = args.command == "watch"
         session = watchlog.session(home) if watching else nullcontext()
         if watching and args.diagnostics:
-            session = diagnostics.session(home, db, queue.owner, args.profile)
+            session = diagnostics.session(home, queue.owner, args.profile)
         with session as recorder:
             if watching:
                 watchlog.show("Checking your setup. Press Ctrl+C to stop.")
@@ -140,6 +146,8 @@ def operate(args, lock, doctor):
                 queue.check_space()
             if args.command == "watch":
                 if not doctor():
+                    if recorder:
+                        recorder.failed = True
                     watchlog.show(
                         "Setup needs attention. See README setup steps and run the doctor check.",
                         "ERROR",
