@@ -5,7 +5,7 @@ import json
 import struct
 from unittest.mock import Mock
 
-import durable_capture as d
+from mhur_collector import durable_capture as d
 
 
 def test_scope_and_resolution(monkeypatch):

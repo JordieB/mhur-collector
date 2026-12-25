@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-import demo
-import framing
-import leaderboard
-import owned
-import personal_v2
-import retention
-import results_v3
+from mhur_collector import demo
+from mhur_collector import framing
+from mhur_collector import leaderboard
+from mhur_collector import owned
+from mhur_collector import personal_v2
+from mhur_collector import retention
+from mhur_collector import results_v3
 
 
 def test_record_reader():

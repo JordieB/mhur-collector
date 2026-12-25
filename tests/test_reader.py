@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-import history
+from mhur_collector import history
 from test_example import example
 from test_player import invoke
 
@@ -120,8 +120,8 @@ def test_busy_and_unsafe(tmp_path):
 
 
 def test_inaccessible_database(tmp_path, monkeypatch, capsys):
-    import launch
-    import outbox
+    from mhur_collector import cli as launch
+    from mhur_collector import outbox
 
     def denied(path):
         raise PermissionError("synthetic private text")

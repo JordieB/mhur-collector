@@ -3,10 +3,10 @@
 from contextlib import closing
 import json
 import pytest
-import diagnostics
-import history
-import outbox
-from occurrence import Stream
+from mhur_collector import diagnostics
+from mhur_collector import history
+from mhur_collector import outbox
+from mhur_collector.occurrence import Stream
 from test_occurrence import packets
 
 
@@ -28,7 +28,7 @@ def observe(tmp_path):
 
 
 def test_recheck_requires_verified_ranges(tmp_path):
-    import recheck
+    from mhur_collector import recheck
 
     record, expected = observe(tmp_path)
     record["prediction"] = {"status": "abstained"}
@@ -45,7 +45,7 @@ def test_recheck_requires_verified_ranges(tmp_path):
 
 def test_private_recheck_cli(tmp_path, capsys):
     from test_player import invoke
-    import launch
+    from mhur_collector import cli as launch
 
     record, expected = observe(tmp_path)
     home = tmp_path / "mhur-history"
@@ -72,7 +72,7 @@ def test_private_recheck_cli(tmp_path, capsys):
 
 
 def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monkeypatch):
-    import launch
+    from mhur_collector import cli as launch
 
     args = ["reprocess-diagnostics", "--local", str(tmp_path), "--profile", "p"]
     assert launch.run(args) == 0

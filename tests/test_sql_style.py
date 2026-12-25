@@ -2,8 +2,8 @@
 
 import sqlfluff
 
-from migrations import STEPS
-import statements
+from mhur_collector.migrations import STEPS
+from mhur_collector import statements
 
 SQL = STEPS + [x for key, x in vars(statements).items() if key.isupper()]
 

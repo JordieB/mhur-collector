@@ -23,7 +23,7 @@ check = ["ruff check .", "ruff format --check .", "pyright", "vulture .", "mdfor
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests", "src/mhur_collector"]
+pythonpath = ["tests"]
 python_files = ["test_*.py"]
 
 [tool.ruff]
@@ -33,7 +33,6 @@ line-length = 100
 select = ["E9", "F"]
 
 [tool.pyright]
-extraPaths = ["src/mhur_collector"]
 include = ["src", "tests", "launch.py", "durable_capture.py"]
 pythonVersion = "3.14"
 pythonPlatform = "Windows"

@@ -1,5 +1,5 @@
 from contextlib import closing
-import history
+from mhur_collector import history
 from test_history import sample
 
 
@@ -41,7 +41,7 @@ def test_independent_example(tmp_path):
 
 
 def test_completion_without_supported_mode(tmp_path):
-    from board import UNKNOWN
+    from mhur_collector.board import UNKNOWN
 
     with closing(history.open_db(tmp_path / "db")) as db:
         raw = dict(sample(), supported=False, link=None, cards=[UNKNOWN] * 4)
@@ -61,7 +61,7 @@ def test_completion_without_supported_mode(tmp_path):
 
 def test_bad_layout_with_proof(tmp_path):
     from test_board import pair, message
-    from occurrence import completion
+    from mhur_collector.occurrence import completion
 
     parts, x, n, p, rank, q, rating = pair(message())
     data = completion(parts, x ^ (1 << (p - 153)), n)

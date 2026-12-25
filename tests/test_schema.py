@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-import migrations
+from mhur_collector import migrations
 
 
 def test_migrations(tmp_path):
@@ -35,7 +35,7 @@ def test_upgrade_rollback(tmp_path, monkeypatch):
 
 def test_units_are_queryable(tmp_path):
     from test_history import sample
-    from history import open_db, save
+    from mhur_collector.history import open_db, save
 
     with closing(open_db(tmp_path / "history")) as db:
         save(db, "p", sample(), "watch")

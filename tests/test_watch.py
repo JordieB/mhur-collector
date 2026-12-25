@@ -5,7 +5,7 @@ import io
 import pytest
 
 from test_import import session
-import watch
+from mhur_collector import watch
 
 
 def test_scoped_pipe(tmp_path, monkeypatch, windows_process_flag):
@@ -47,11 +47,11 @@ def test_scoped_pipe(tmp_path, monkeypatch, windows_process_flag):
 
 def test_idle_rotate_and_resume(tmp_path, monkeypatch, capsys):
     from contextlib import closing
-    import history
-    import outbox
+    from mhur_collector import history
+    from mhur_collector import outbox
 
     source, side = session(tmp_path)
-    from owned import Scope
+    from mhur_collector.owned import Scope
 
     times = Scope.read(side).times
     batch = list(watch.frames(io.BytesIO(source.read_bytes())))
@@ -102,7 +102,7 @@ def test_idle_rotate_and_resume(tmp_path, monkeypatch, capsys):
 
 
 def test_status_transitions(monkeypatch, capsys, tmp_path):
-    import watchlog
+    from mhur_collector import watchlog
     from contextlib import nullcontext
     from unittest.mock import Mock
 
@@ -151,7 +151,7 @@ def test_status_transitions(monkeypatch, capsys, tmp_path):
 
 
 def test_private_session_log(tmp_path, monkeypatch, capsys):
-    import watchlog
+    from mhur_collector import watchlog
 
     path = tmp_path / "watch-debug.log"
     with watchlog.session(tmp_path):
@@ -181,7 +181,7 @@ def test_private_session_log(tmp_path, monkeypatch, capsys):
 def test_debug_categories():
     import sqlite3
     import subprocess
-    import watchlog
+    from mhur_collector import watchlog
 
     assert watchlog.category(sqlite3.Error("private")) == "sqlite3.Error"
     assert watchlog.category(subprocess.CalledProcessError(1, "private")) == "SubprocessError"

@@ -2,7 +2,7 @@
 
 import struct
 
-from leaderboard import put
+from mhur_collector.leaderboard import put
 
 
 def body():
@@ -38,7 +38,7 @@ def envelope(body_word, length, part, sequence):
 
 
 def test_synthetic_result_reassembly():
-    import results_v3
+    from mhur_collector import results_v3
 
     word, size = body()
     split = 600
