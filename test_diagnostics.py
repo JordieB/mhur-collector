@@ -213,3 +213,34 @@ def test_interrupted_health_update(tmp_path):
     with pytest.raises(ValueError):
         second.update("stopped")
     assert json.loads(stale.read_bytes())["state"] == "startup"
+
+
+def test_recover_private_write(tmp_path, monkeypatch):
+    import diagnostics
+    from pathlib import Path
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    stale = root / "health.part"
+    stale.touch()
+    cache = diagnostics.Cache(root, b"synthetic")
+
+    def crash(*args):
+        raise PermissionError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", crash)
+        with pytest.raises(PermissionError):
+            cache.save({"fake": True})
+    assert not list(root.glob("*.json"))
+    cache.cleanup()
+    assert json.loads(next(root.glob("*.json")).read_bytes()) == {"fake": True}
+    assert stale.read_bytes() == b""
+    with monkeypatch.context() as patch:
+        patch.setattr(diagnostics.os, "fsync", crash)
+        with pytest.raises(PermissionError):
+            cache.save({"fake": False})
+    next(root.glob("result-*.part")).write_bytes(b"")
+    cache.cleanup()
+    assert not list(root.glob("result-*.part"))
+    assert len(list(root.glob("*.json"))) == 1

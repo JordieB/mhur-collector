@@ -61,11 +61,32 @@ class Cache:
         used = 0
         for path in self.root.iterdir():
             size = ordinary(path).st_size
+            if path.name.startswith("result-") and path.suffix == ".part":
+                require(size <= LIMIT, "oversize temporary result")
+                _, stamp, checksum, tag = path.stem.split("-")
+                require(
+                    re.fullmatch(r"[0-9]{1,12}-[0-9a-f]{64}", stamp + "-" + checksum)
+                    and self.tag(stamp, checksum.encode()) == tag,
+                    "foreign work",
+                )
+                if self.tag(stamp, path.read_bytes()) != checksum:
+                    path.unlink()
+                    watchlog.show(
+                        "Incomplete diagnostic removed. A result may be missing.", "WARNING"
+                    )
+                    continue
+                target = self.root / f"{stamp}-{checksum}.json"
+                require(not os.path.lexists(target), "occupied result")
+                path.rename(target)
+                path = target
             if path == self.temp:
                 require(size <= 512, "oversize status")
                 path.unlink()
                 continue
-            if path.name in ("health.json", "health.part"):
+            if path.name == "health.part":
+                require(size <= 512, "oversize legacy status")
+                continue
+            if path.name == "health.json":
                 require(
                     size <= 512 and json.loads(path.read_bytes()).get("kind") == "watch/1",
                     "foreign status",
@@ -90,11 +111,15 @@ class Cache:
         require(self.cleanup() + len(blob) <= LIMIT, "diagnostic storage full")
         stamp = str(int(time.time()))
         path = self.root / f"{stamp}-{self.tag(stamp, blob)}.json"
-        with path.open("xb") as stream:
+        tag = self.tag(stamp, path.stem.split("-")[1].encode())
+        temp = self.root / f"result-{path.stem}-{tag}.part"
+        with temp.open("xb") as stream:
             require(stream.write(blob) == len(blob), "short diagnostic write")
             stream.flush()
             os.fsync(stream.fileno())
-        require(path.read_bytes() == blob, "diagnostic verification failed")
+        require(temp.read_bytes() == blob, "diagnostic verification failed")
+        require(not os.path.lexists(path), "occupied result")
+        temp.rename(path)
 
 
 class Recorder:
