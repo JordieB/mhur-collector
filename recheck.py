@@ -1,0 +1,39 @@
+"""Apply the current decoder to authenticated watch records on this installation."""
+
+import re
+
+from framing import require
+from occurrence import completion
+
+
+def decode(record):
+    require(record["version"] == 1, "unsupported result")
+    for field in ("pid", "started", "socket", "since", "bits", "at", "channel"):
+        require(type(record[field]) is int and 0 <= record[field] < 2**63, "invalid metadata")
+    require(record["pid"] > 0 and 0 < record["started"] <= record["socket"], "bad epoch")
+    require(re.fullmatch("[a-f0-9]{64}", record["stream"]), "bad observation key")
+    parts = []
+    cursor = 0
+    previous = (0, 0)
+    require(2 <= len(record["parts"]) <= 16, "bad assembly")
+    for ns, a, b, seq, width in record["parts"]:
+        require(all(type(v) is int for v in (ns, a, b, seq, width)), "invalid proof")
+        require(0 < record["since"] <= a < ns <= b < 2**63 and b - a <= 8_000_000_000, "bad span")
+        require((record["socket"] - 116_444_736_000_000_000) * 100 <= record["since"], "socket age")
+        require(0 <= seq < 1024 and 0 < width < 8192, "invalid fragment")
+        if parts:
+            require((a, b) == previous or a >= previous[1], "overlapping ownership epochs")
+            require(parts[-1][0] <= ns <= parts[0][0] + 8_000_000_000, "expired fragment")
+            require(seq == (parts[-1][2] + 1) % 1024, "sequence gap")
+        parts.append((ns, ns / 1e9, seq, width, cursor))
+        previous = a, b
+        cursor += width
+    require(cursor == record["bits"] and record["at"] == parts[-1][0], "inconsistent completion")
+    require(len(record["data"]) == 2 * ((cursor + 7) // 8), "wrong result size")
+    x = int.from_bytes(bytes.fromhex(record["data"]), "little")
+    require(x.bit_length() <= cursor, "bad result padding")
+    issues = []
+    match = completion(parts, x, cursor, issues=issues)
+    if match:
+        match.update(stream=record["stream"], at=record["at"])
+    return match, sorted(set(issues))
