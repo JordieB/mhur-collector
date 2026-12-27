@@ -159,8 +159,8 @@ class Queue:
                 )
             elif selected is not None and profile != selected and path.suffix != ".done":
                 warn(
-                    "Other profile pending. Use retry with its alias.",
-                    "Another profile has unsaved results. Run retry with that profile.",
+                    "Other profile pending. Use reparse with its alias.",
+                    "Another profile has unsaved results. Run reparse with that profile.",
                 )
                 continue
             if path.suffix != ".done":

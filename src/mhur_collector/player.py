@@ -1,8 +1,9 @@
 """Foreground-only opt-in and private history controls."""
 
-from contextlib import closing, nullcontext, ExitStack
+from contextlib import closing, ExitStack
 from pathlib import Path
 import json
+import os
 import re
 import time
 from mhur_collector import outbox
@@ -94,11 +95,11 @@ def operate(args, lock, doctor):
             "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens."
         )
     home, cache = storage.locations(args.local)
-    require(
-        not str(home).startswith("\\\\") and not str(home.resolve()).startswith("\\\\"),
-        "local only",
-    )
-    require("mhur-local-archive" not in {name.lower() for name in home.parts}, "archive protected")
+    for folder in (home, cache):
+        require(
+            "mhur-local-archive" not in {name.lower() for name in folder.parts}, "archive protected"
+        )
+        require(not str(folder).startswith("\\\\"), "local only")
     require(not home.is_relative_to(cache) and not cache.is_relative_to(home), "separate storage")
     path = home / "history.sqlite"
     if args.command in ("history", "detail"):
@@ -123,6 +124,13 @@ def operate(args, lock, doctor):
         "pending limits",
     )
     outbox.validate_location(home)
+    if args.command == "clear-cache":
+        outbox.validate_location(cache)
+        if not os.path.lexists(cache):
+            print(json.dumps(dict(cleared=0)))
+            return 0
+        outbox.ordinary(cache, True)
+        outbox.ordinary(home, True)
     home.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     outbox.prepare(home)
     with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:
@@ -132,10 +140,8 @@ def operate(args, lock, doctor):
             from mhur_collector import recheck
 
             marker = home / "queue.id"
-            count = 0
-            if cache.exists() or cache.is_symlink() or cache.is_junction():
-                require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
-                count = recheck.clear(cache, marker.read_bytes(), args.profile)
+            require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
+            count = recheck.clear(cache, marker.read_bytes(), args.profile)
             print(json.dumps(dict(cleared=count)))
             return 0
         db = stack.enter_context(closing(sqlite3.connect(path, timeout=10)))
@@ -150,28 +156,26 @@ def operate(args, lock, doctor):
             queue.retry(args.profile)
             print(json.dumps(recheck.apply(cache, queue, args.profile), allow_nan=False))
             return 0
-        watching = args.command == "start"
-        session = watchlog.session(home) if watching else nullcontext()
-        if watching and args.diagnostics:
-            session = diagnostics.session(home, cache, queue.owner, args.profile)
+        session = (
+            diagnostics.session(home, cache, queue.owner, args.profile)
+            if args.diagnostics
+            else watchlog.session(home)
+        )
         with session as recorder:
-            if watching:
-                watchlog.show("Checking your setup. Press Ctrl+C to stop.")
-
+            watchlog.show("Checking your setup. Press Ctrl+C to stop.")
             queue.retry(args.profile)
             queue.check_space()
-            if watching:
-                if not doctor():
-                    if recorder:
-                        recorder.failed = True
-                    watchlog.show(
-                        "Setup needs attention. See README setup steps and check the private log.",
-                        "ERROR",
-                    )
-                    return 3
-                watchlog.debug("Startup checks passed")
-                watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
-                watchlog.show("Tracking stopped.")
+            if not doctor():
+                if recorder:
+                    recorder.failed = True
+                watchlog.show(
+                    "Setup needs attention. See README setup steps and check the private log.",
+                    "ERROR",
+                )
+                return 3
+            watchlog.debug("Startup checks passed")
+            watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
+            watchlog.show("Tracking stopped.")
     return 0
 
 
