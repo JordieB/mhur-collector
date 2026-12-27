@@ -49,26 +49,16 @@ def stop(name):
     return 0
 
 
-def operate(args):
-    if args.command == "start":
-        if not doctor():
-            return 3
-        print("Private device traffic will be saved locally. Limit 30 minutes.")
-        root, reason = capture.capture()
-        if reason != "explicit stop":
-            print("Partial session. Confirm closure before offline replay.", root)
-            return 3
-        source, side, recover = root / "device.pcapng", root / "ownership.jsonl", False
-    else:
-        source = args.source
-        side = args.ownership or source.parent / "ownership.jsonl"
-        recover = args.recover
-        for path in (source, side):
-            r.check(
-                not str(path.absolute()).startswith("\\\\")
-                and not str(path.resolve()).startswith("\\\\"),
-                "local files only",
-            )
+def export(args):
+    source = args.source
+    side = args.ownership or source.parent / "ownership.jsonl"
+    recover = args.recover
+    for path in (source, side):
+        r.check(
+            not str(path.absolute()).startswith("\\\\")
+            and not str(path.resolve()).startswith("\\\\"),
+            "local files only",
+        )
     from mhur_collector.match_export import replay
 
     return replay(source, side, recover)
@@ -83,15 +73,6 @@ def main(argv=None):
     )
     capture_parser.add_argument("--authorized-game-session", action="store_true", required=True)
     sub.add_parser("doctor", help="Check installed files offline. No game or device access.")
-    start = sub.add_parser(
-        "start", allow_abbrev=False, help="Save private Wi-Fi traffic for up to 30 minutes."
-    )
-    start.add_argument(
-        "--accept-private-raw",
-        action="store_true",
-        required=True,
-        help="Allow full unfiltered device capture including unrelated private traffic.",
-    )
     sub.add_parser("stop", help="Confirm match ended, stop and export.").add_argument("session")
     replay = sub.add_parser("replay", allow_abbrev=False, help="Export a closed local recording.")
     replay.add_argument("source", type=Path, help="Device PCAPNG or scoped journal directory.")
@@ -141,7 +122,7 @@ def main(argv=None):
         with (r.ROOT / ".operation").open("a+b") as lock:
             lock.seek(0)
             operation_lock(lock)
-            return operate(args)
+            return export(args)
     except Exception as exc:
         print(
             "Operation failed.",

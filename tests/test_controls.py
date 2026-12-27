@@ -5,7 +5,7 @@ from pathlib import Path
 
 from mhur_collector import continuous
 from mhur_collector import durable_capture
-from mhur_collector import cli as launch
+import pytest
 from mhur_collector import mhur
 from mhur_collector import retention
 
@@ -57,10 +57,11 @@ def test_supervisor_cap(tmp_path, monkeypatch):
 
 
 def test_launch_and_doctor(monkeypatch):
-    monkeypatch.setattr(mhur, "doctor", lambda: False)
-    assert launch.run(["doctor"]) == 3
+    monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
+    assert not mhur.doctor()
     monkeypatch.setattr(mhur.capture, "capture", lambda: (_ for _ in ()).throw(AssertionError()))
-    assert launch.run(["start", "--accept-private-raw"]) == 3
+    with pytest.raises(SystemExit):
+        mhur.main(["start", "--accept-private-raw"])
 
 
 def test_stop_only_existing_session(tmp_path, monkeypatch):
