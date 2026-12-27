@@ -1,5 +1,6 @@
 """Exercise the installed collector using synthetic local roots."""
 
+import json
 import pytest
 
 from test_workflow import installed
@@ -269,3 +270,48 @@ def test_retired_start_flag_advice(tmp_path):
     error = installed(tmp_path, "start", "--accept-owned-udp")
     assert error.returncode == 2
     assert "start --help" in error.stderr and "mhur-collector start" in error.stderr
+
+
+@pytest.mark.parametrize(
+    "command, exception, code, hint",
+    [
+        ("start", ValueError("storage pressure: watch paused"), "pending-limit", "pending"),
+        ("reparse", ValueError("missing cache identity"), "cache-identity", "Preserve"),
+        ("clear-cache", PermissionError("hidden-example"), "denied", "Access denied"),
+        ("reparse", OSError("history recovery failed; capture paused"), "pending-write", "pending"),
+        ("start", ValueError("ambiguous occurrence"), "match-conflict", "profile"),
+    ],
+)
+def test_recovery_messages(tmp_path, monkeypatch, capsys, command, exception, code, hint):
+    from mhur_collector import mhur, player
+
+    def fail(*args):
+        raise exception
+
+    monkeypatch.setattr(player, "operate", fail)
+    assert mhur.main([command]) == 3
+    output = capsys.readouterr()
+    line = output.out + output.err
+    assert f"reason={code}" in line and hint in line
+    assert "hidden-example" not in line and "Traceback" not in line
+
+
+def test_storage_alias_override(tmp_path, monkeypatch):
+    from test_recheck import observe
+
+    custom = tmp_path / "private"
+    custom.mkdir()
+    observe(custom)
+    monkeypatch.setenv("MHUR_LEGACY_PARENT", str(custom))
+    result = installed(tmp_path, "reparse", "--profile", "p")
+    assert result.returncode == 0
+    assert len(json.loads(result.stdout)["results"]) == 1
+    assert not (tmp_path / "mhur-history").exists()
+    missing = installed(tmp_path, "detail", "999", "--profile", "p")
+    assert missing.returncode == 3
+    assert (
+        "UTC" not in missing.stderr and "history" in missing.stderr and "profile" in missing.stderr
+    )
+    monkeypatch.delenv("MHUR_LEGACY_PARENT")
+    absent = installed(tmp_path, "history", "--profile", "p")
+    assert absent.returncode == 3 and "reason=no-history" in absent.stderr
