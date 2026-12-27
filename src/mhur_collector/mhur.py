@@ -70,7 +70,10 @@ class PublicParser(argparse.ArgumentParser):
     def error(self, message):
         reason = "option"
         remedy = "Check the command and options with --help."
-        if "invalid choice" in message or "required: command" in message:
+        if "--accept-owned-udp" in message:
+            reason = "retired-consent"
+            remedy = "Use mhur-collector start to authorize scoped tracking. See start --help."
+        elif "invalid choice" in message or "required: command" in message:
             reason = "command"
             remedy = "Choose a command listed by --help."
         elif "argument id:" in message or "required: id" in message:
@@ -79,6 +82,8 @@ class PublicParser(argparse.ArgumentParser):
         elif "argument --profile:" in message:
             reason = "profile"
             remedy = "Supply a local alias after --profile. See --help."
+        if reason == "option" and self.prog.endswith(" start"):
+            remedy = "Check start --help. Use mhur-collector start for standard tracking."
         with watchlog.invocation("arguments"):
             watchlog.show(f"stage=arguments reason={reason} {remedy}", "ERROR")
         self.exit(2)

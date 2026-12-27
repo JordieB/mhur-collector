@@ -46,6 +46,13 @@ LIMIT = 8 * 1024 * 1024 - 1536
 
 
 def validate_status(path):
+    try:
+        check_status(path)
+    except ValueError, TypeError, KeyError:
+        raise ValueError("invalid status data") from None
+
+
+def check_status(path):
     require(ordinary(path).st_size <= 512, "oversize status")
     raw = path.read_bytes()
     require(raw.lstrip().startswith(b"{"), "foreign status")

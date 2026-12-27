@@ -104,16 +104,19 @@ def operate(args, lock, doctor):
         "pending limits",
     )
     outbox.validate_location(home)
-    if args.command == "clear-cache":
+    if args.command in ("clear-cache", "reparse") or args.diagnostics:
         outbox.validate_location(cache)
         exists = os.path.lexists(cache)
         if exists:
             outbox.ordinary(cache, True)
-        if not exists or not any(cache.iterdir()):
+        populated = exists and any(cache.iterdir())
+        if args.command == "clear-cache" and not populated:
             watchlog.show("No temporary results. cleared=0")
             print(json.dumps(dict(cleared=0)))
             return 0
-        outbox.ordinary(home, True)
+        if populated:
+            require(os.path.lexists(home / "queue.id"), "orphaned cache")
+            outbox.ordinary(home, True)
     home.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     outbox.prepare(home)
     with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:

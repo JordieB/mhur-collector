@@ -4,6 +4,7 @@ from datetime import datetime
 from contextlib import contextmanager
 from contextvars import ContextVar
 import os
+import errno
 import subprocess
 import sqlite3
 from dataclasses import dataclass, field
@@ -58,6 +59,14 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "invalid status data": (
+        "cache-status",
+        "Diagnostic status is malformed. Preserve the cache and check the original installation.",
+    ),
+    "orphaned cache": (
+        "cache-identity",
+        "The cache has no installation marker. Preserve both folders and locate the matching history.",
+    ),
     "archive protected": (
         "archive",
         "Storage is inside a protected archive. Choose a separate private location.",
@@ -177,6 +186,14 @@ CHECKS = {
 
 
 def storage_error(exc, default):
+    if isinstance(exc, OSError) and (
+        exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1))
+        or getattr(exc, "winerror", None) in (39, 112)
+    ):
+        return (
+            "disk-full",
+            "Local storage is full. Free space outside the collector and keep all pending writes.",
+        )
     if isinstance(exc, sqlite3.Error):
         code = getattr(exc, "sqlite_errorcode", 0) & 255
         if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
