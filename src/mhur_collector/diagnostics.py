@@ -245,10 +245,9 @@ class Recorder:
 
 
 @contextmanager
-def session(home, owner, profile):
-    root = home.parent / "mhur-diagnostics"
+def session(home, root, owner, profile):
     validate_location(root)
-    root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     recorder = Recorder(root, owner)
 
     recorder.profile = profile

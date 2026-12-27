@@ -2,13 +2,12 @@
 
 from contextlib import closing, nullcontext, ExitStack
 from pathlib import Path
-import os
 import json
 import re
 import time
 from mhur_collector import imports
 from mhur_collector import outbox
-from mhur_collector import retention
+from mhur_collector import storage
 from mhur_collector import watch
 from mhur_collector import watchlog
 from mhur_collector import diagnostics
@@ -37,7 +36,6 @@ def register(sub):
         cmd.add_argument(
             "--local",
             type=Path,
-            default=Path(os.environ.get("LOCALAPPDATA", Path.home())).resolve(),
             help="private parent of mhur-history",
         )
         cmd.set_defaults(player=True)
@@ -103,12 +101,13 @@ def operate(args, lock, doctor):
         raise ReadError(
             "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens."
         )
-    home = args.local / "mhur-history"
+    home, cache = storage.locations(args.local)
     require(
         not str(home).startswith("\\\\") and not str(home.resolve()).startswith("\\\\"),
         "local only",
     )
-    require(not home.resolve().is_relative_to(retention.ROOT.resolve()), "archive protected")
+    require("mhur-local-archive" not in {name.lower() for name in home.parts}, "archive protected")
+    require(not home.is_relative_to(cache) and not cache.is_relative_to(home), "separate storage")
     path = home / "history.sqlite"
     if args.command in ("history", "detail", "summary"):
         if not 0 <= args.from_ns < args.until_ns <= 2**63 - 1:
@@ -131,6 +130,8 @@ def operate(args, lock, doctor):
         0 < args.pending_seconds <= 2592000 and 0 < args.pending_bytes <= 256000000,
         "pending limits",
     )
+    outbox.validate_location(home)
+    home.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     outbox.prepare(home)
     with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:
         handle.seek(0)
@@ -144,12 +145,12 @@ def operate(args, lock, doctor):
         if args.command == "reprocess-diagnostics":
             from mhur_collector import recheck
 
-            print(json.dumps(recheck.apply(home, queue, args.profile), allow_nan=False))
+            print(json.dumps(recheck.apply(cache, queue, args.profile), allow_nan=False))
             return 0
         watching = args.command == "watch"
         session = watchlog.session(home) if watching else nullcontext()
         if watching and args.diagnostics:
-            session = diagnostics.session(home, queue.owner, args.profile)
+            session = diagnostics.session(home, cache, queue.owner, args.profile)
         with session as recorder:
             if watching:
                 watchlog.show("Checking your setup. Press Ctrl+C to stop.")

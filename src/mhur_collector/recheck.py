@@ -39,12 +39,11 @@ def decode(record):
     return match, sorted(set(issues))
 
 
-def apply(home, queue, profile):
+def apply(root, queue, profile):
     import json
     from mhur_collector import diagnostics
     from mhur_collector import history
 
-    root = home.parent / "mhur-diagnostics"
     if not root.exists() and not root.is_symlink() and not root.is_junction():
         return dict(results=[], parser=2)
     cache = diagnostics.Cache(root, queue.owner)
