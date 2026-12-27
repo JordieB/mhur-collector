@@ -53,7 +53,14 @@ def evidence(source):
     )
 
 
-def replay(source: Path, side: Path, recover: bool):
+def replay(source: Path, side: Path, recover: bool, *, root=None):
+    root = root or r.ROOT
+    for path in (source, side):
+        r.check(
+            not str(path.absolute()).startswith("\\\\")
+            and not str(path.resolve()).startswith("\\\\"),
+            "local files only",
+        )
     journal = source.is_dir()
     r.check(side.is_file() and (journal or source.is_file()), "missing input")
     r.check(not (recover and journal), "recovery requires raw")
@@ -65,7 +72,7 @@ def replay(source: Path, side: Path, recover: bool):
         # A deterministic separate directory avoids writing into original evidence.
         raw_hash, side_hash = owned.sha(source), owned.sha(side)
         key = r.digest(r.encoded([raw_hash, side_hash, source.name]))
-        dest = r.ROOT / "recovery" / key
+        dest = root / "recovery" / key
         owned.store(source, owned.Scope.read(side), dest)
         audit = r.audit(dest)
         r.check(not audit["orphan_parts"] and audit["checkpointed"] > 0, "projection incomplete")
@@ -118,7 +125,7 @@ def replay(source: Path, side: Path, recover: bool):
         )
     )
     blob = r.encoded(out)
-    directory = r.ROOT / "exports"
+    directory = root / "exports"
     directory.mkdir(exist_ok=True)
     path = directory / (r.digest(blob) + ".json")
     r.publish(path, blob)

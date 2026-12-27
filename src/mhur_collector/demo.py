@@ -46,4 +46,4 @@ def run():
         log = raw.with_name("ownership.jsonl")
         log.write_bytes(b"".join((json.dumps(row) + "\n").encode() for row in samples))
         print("Synthetic test. No match result. Expected exit 2.")
-        return replay(raw, log, True)
+        return replay(raw, log, True, root=Path(directory))

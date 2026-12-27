@@ -49,21 +49,6 @@ def stop(name):
     return 0
 
 
-def export(args):
-    source = args.source
-    side = args.ownership or source.parent / "ownership.jsonl"
-    recover = args.recover
-    for path in (source, side):
-        r.check(
-            not str(path.absolute()).startswith("\\\\")
-            and not str(path.resolve()).startswith("\\\\"),
-            "local files only",
-        )
-    from mhur_collector.match_export import replay
-
-    return replay(source, side, recover)
-
-
 def main(argv=None):
     from mhur_collector import player
 
