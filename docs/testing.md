@@ -1,0 +1,35 @@
+# Automated checks
+
+Use the [Hatch environment and checks](../README.md#development) from the checkout. These cases belong to the existing pytest suite. Each reference below gives a module under [tests](../tests) and a test function.
+
+## Installed commands
+
+| Behavior                                                                                                                    | Automated examples                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installed help outside the checkout, retired commands, profile and consent checks                                           | `test_installed_cli.py` • `test_console_script_away_from_checkout`, `test_consent_and_retired_interfaces`. `test_workflow.py` • `test_commands`      |
+| `start` opens only a scoped feed and reconnects after loss                                                                  | `test_watch.py` • `test_scoped_pipe`, `test_idle_rotate_and_resume`                                                                                  |
+| Automatic persistence with and without diagnostics, independent reads before interruption, cleanup blocked during recording | `test_foreground.py` • `test_read_while_recording`                                                                                                   |
+| Empty, invalid and partial input, no spurious writes                                                                        | `test_foreground.py` • `test_empty_feed`, `test_stop_without_match`. `test_occurrence.py` • `test_reasons_and_partial_retransmit`                    |
+| `history` lists saved matches and UTC filters in JSON and text                                                              | `test_example.py` • `test_sql_and_cli_agree`. `test_player.py` • `test_human_view`, `test_exact_time`                                                |
+| `detail` selects the right ID, field reasons and personal cards                                                             | `test_player.py` • `test_away_from_sources`. `test_reader.py` • `test_missing_empty_and_invalid`. `test_history.py` • `test_rating_missing_reasons`  |
+| `reparse` verifies evidence, handles expiry and upgrades a saved observation without duplicate matches                      | `test_recheck.py` • `test_private_recheck_cli`, `test_expired_observation_still_yields_machine_output`, `test_repeated_seals_report_one_observation` |
+| `clear-cache` respects ownership and preserves other profiles, backups, pending writes and saved data                       | `test_workflow.py` • `test_clear_selective`, `test_protected_copies_and_links`, `test_clear_without_installation`                                    |
+
+## Persistence and recovery
+
+| Behavior                                                                                                      | Automated examples                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ctrl+C closes the feed and ends foreground parsing. Retained evidence survives and supports repeated recovery | `test_foreground.py` • `test_stop_in_parser_preserves_input`. `test_watch.py` • `test_interrupt_during_worker_setup`                                            |
+| Stop during status and prediction publication leaves accurate counts and one replay answer per observation    | `test_foreground.py` • `test_stop_during_status_reports_actual_commit`. `test_recheck.py` • `test_interrupt_after_prediction_publish`                           |
+| Failed parser or save, resumed pending writes, profile separation                                             | `test_foreground.py` • `test_private_fault`, `test_recovery_reports_separately`. `test_player.py` • `test_interrupted_adapter_retries_from_disk`                |
+| Legacy and platform roots, isolated overrides, missing roots and repeat use                                   | `test_workflow.py` • `test_platforms`, `test_legacy_default`, `test_default_storage_keeps_data`, `test_missing_root`                                            |
+| Read-only snapshots, writer exclusion, upgrades and rollback                                                  | `test_reader.py` • `test_active_and_closed_wal`. `test_diagnostics.py` • `test_lock_precedes_upgrade_and_log_reset`. `test_schema.py` • `test_upgrade_rollback` |
+| Diagnostics backup, retention limits and integrity                                                            | `test_diagnostics.py` • `test_backup_before_reset`, `test_retention`, `test_pressure_separate_from_database`                                                    |
+| Session IDs, stage counts, redaction, error handling and log safety                                           | `test_foreground.py` • `test_session_events`, `test_private_fault`, `test_log_failure_preserves_recording`. `test_watch.py` • `test_private_session_log`        |
+| Decoder agreement, attribution and unsupported results                                                        | `test_occurrence.py` • `test_stream_and_retained_fragments_agree`. `test_report.py` • `test_independent_example`, `test_completion_without_supported_mode`      |
+
+## Verification limits
+
+The foreground tests inject scoped synthetic packets and interrupt the running command. Independent installed processes read the committed database while the feed stays open. Adapter tests use fake processes. Platform tests use isolated folders.
+
+Native Windows process shutdown, Npcap operation, actual game compatibility and accuracy on unseen matches need independent verification. The automated suite performs no live recording.
