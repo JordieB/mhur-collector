@@ -139,7 +139,7 @@ class Cache:
         path = self.root / f"{stamp}-{self.tag(stamp, blob)}.json"
         if os.path.lexists(path):
             require(self.read(path) == blob, "conflicting result")
-            return
+            return path
         require(used + len(blob) <= LIMIT, "diagnostic storage full")
         tag = self.tag(stamp, path.stem.split("-")[1].encode())
         temp = self.root / f"result-{path.stem}-{tag}.part"
@@ -150,6 +150,7 @@ class Cache:
         require(temp.read_bytes() == blob, "diagnostic verification failed")
         require(not os.path.lexists(path), "occupied result")
         temp.rename(path)
+        return path
 
 
 class Recorder:
@@ -194,7 +195,8 @@ class Recorder:
         j = bisect.bisect_left(scope.times, ns)
         return ns, scope.times[j - 1], scope.times[j]
 
-    def result(self, flow, channel, parts, x, n, stream, match, issues):
+    def annotate(self, retained, match, issues):
+        path, record = retained
         prediction: dict = dict(status="abstained", issues=sorted(set(issues)), parser=2)
         if match:
             prediction.update(
@@ -205,27 +207,32 @@ class Recorder:
                 supported=match["supported"],
                 unchecked=match["unchecked"],
             )
-        self.persist(
-            dict(
-                version=1,
-                profile=self.profile,
-                pid=self.pid,
-                data=x.to_bytes((n + 7) // 8, "little").hex(),
-                bits=n,
-                started=self.started,
-                socket=flow[1],
-                since=flow[2],
-                stream=stream,
-                channel=channel,
-                parts=[(*proof, seq, width) for proof, _, seq, width, _ in parts],
-                at=parts[-1][0][0],
-                prediction=prediction,
-            )
-        )
-
-    def persist(self, record):
+        # Publish verified predictions before retiring the pending copy.
         try:
-            self.cache.save(record)
+            final = self.cache.save(dict(record, prediction=prediction))
+            if final != path and self.cache.read(path) == encoded(record):
+                path.unlink()
+        except ValueError, OSError:
+            watchlog.show("Prediction unavailable. Reparse the retained input.", "WARNING")
+
+    def retain(self, flow, channel, parts, x, n, stream):
+        record = dict(
+            version=1,
+            profile=self.profile,
+            pid=self.pid,
+            data=x.to_bytes((n + 7) // 8, "little").hex(),
+            bits=n,
+            started=self.started,
+            socket=flow[1],
+            since=flow[2],
+            stream=stream,
+            channel=channel,
+            parts=[(*proof, seq, width) for proof, _, seq, width, _ in parts],
+            at=parts[-1][0][0],
+            prediction=dict(status="pending"),
+        )
+        try:
+            path = self.cache.save(record)
         except ValueError, OSError:
             self.stats["gaps"] += 1
             watchlog.show(
@@ -234,6 +241,7 @@ class Recorder:
             return
         self.stats["saved"] += 1
         self.update("tracking")
+        return path, record
 
 
 @contextmanager

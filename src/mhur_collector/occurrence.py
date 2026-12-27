@@ -74,16 +74,18 @@ class Stream:
         matches = []
         for channel, parts, x, n in parser.messages([packet], channels, self.note):
             issues = [] if recorder else None
+            retained = None
+            sequence = parts[0][2]
+            stream = sha256(
+                repr((socket_identity(flow), channel, sequence)).encode()
+            ).hexdigest()
+            if recorder and next(parser.pairs(parts, x, n), None):
+                retained = recorder.retain(flow, channel, parts, x, n, stream)
             match = completion(parts, x, n, self.note, issues)
-            if match or (recorder and next(parser.pairs(parts, x, n), None)):
-                sequence = parts[0][2]
-                stream = sha256(
-                    repr((socket_identity(flow), channel, sequence)).encode()
-                ).hexdigest()
-                if recorder:
-                    recorder.result(flow, channel, parts, x, n, stream, match, issues)
-                if match:
-                    matches.append(dict(match, stream=stream, at=ns))
+            if retained:
+                recorder.annotate(retained, match, issues)
+            if match:
+                matches.append(dict(match, stream=stream, at=ns))
         if len(channels) > 32:
             self.note("channel_limit")
             channels.clear()
