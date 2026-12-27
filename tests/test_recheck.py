@@ -115,3 +115,31 @@ def test_abstain_only_on_authenticated_structural_failure(tmp_path):
     with closing(history.open_db(home / "history.sqlite")) as db:
         assert db.execute("select count(*) from matches").fetchone() == (1,)
         assert db.execute("select count(*) from receipts").fetchone() == (1,)
+
+
+def test_interrupt_after_prediction_publish(tmp_path, monkeypatch):
+    from pathlib import Path
+    from test_player import invoke
+
+    root = tmp_path / "mhur-diagnostics"
+    unlink = Path.unlink
+
+    def interrupt(path, *args, **kwargs):
+        if path.parent == root and path.match("*-*.json"):
+            raise KeyboardInterrupt
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(Path, "unlink", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            observe(tmp_path)
+    before = {path: path.read_bytes() for path in root.glob("*-*.json")}
+    assert sorted(json.loads(blob)["prediction"]["status"] for blob in before.values()) == [
+        "completed",
+        "pending",
+    ]
+    for _ in range(2):
+        (result,) = invoke(tmp_path, "reparse")["results"]
+        assert result["status"] == "completed"
+    assert all(path.read_bytes() == blob for path, blob in before.items())
+    assert len(invoke(tmp_path, "history")["history"]) == 1

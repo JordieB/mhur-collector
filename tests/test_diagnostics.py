@@ -356,3 +356,29 @@ def test_only_replace_complete_status(tmp_path, change):
     first.path.write_bytes(genuine)
     diagnostics.Recorder(root, b"local").update("stopped")
     assert json.loads(first.path.read_bytes())["state"] == "stopped"
+
+
+def test_interrupt_during_status_publication(tmp_path, monkeypatch):
+    from pathlib import Path
+    from mhur_collector import diagnostics
+
+    home = tmp_path / "home"
+    root = tmp_path / "private"
+    outbox.prepare(home)
+    replace = Path.replace
+    status = root / "health.json"
+
+    def interrupt(temp, dest):
+        if dest == status and json.loads(temp.read_bytes())["state"] == "tracking":
+            raise KeyboardInterrupt
+        return replace(temp, dest)
+
+    monkeypatch.setattr(Path, "replace", interrupt)
+    with (
+        pytest.raises(KeyboardInterrupt),
+        diagnostics.session(home, root, b"test", "p") as recorder,
+    ):
+        recorder.update("tracking")
+    assert json.loads(status.read_bytes())["state"] == "stopped"
+    assert not list(root.glob("health-*.part"))
+    diagnostics.validate_status(status)
