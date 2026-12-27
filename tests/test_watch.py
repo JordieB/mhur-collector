@@ -208,3 +208,41 @@ def test_interrupt_during_worker_setup(monkeypatch, phase):
     process.wait.assert_called_once_with(timeout=5)
     assert process.stdout.closed
     assert worker.join.call_count == int(phase == "running")
+
+
+def test_recorder_early_exit(monkeypatch, tmp_path, capsys):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from mhur_collector import watchlog
+
+    monkeypatch.setattr(watch, "snapshot", lambda meta: ({}, {}))
+    monkeypatch.setattr(watch, "Feed", lambda *args: nullcontext())
+    monkeypatch.setattr(watch, "epoch", lambda *_: "adapter rotation or interruption")
+    with watchlog.invocation("start"), watchlog.session(tmp_path):
+        watch.follow("p", Mock(), lambda delay: False)
+    warning = capsys.readouterr().out
+    assert "reason=feed-ended" in warning and "stage=recording" in warning
+    assert "recorder" in warning and "automatically" in warning and "session=" in warning
+    assert "reason=feed-ended" in (tmp_path / "watch-debug.log").read_text()
+
+
+def test_stop_while_waiting(monkeypatch, tmp_path, capsys):
+    from mhur_collector import mhur
+
+    def blocked(_):
+        raise PermissionError("hidden-example")
+
+    def stop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "snapshot", blocked)
+    from mhur_collector import player
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(player, "time", Mock(sleep=stop))
+    assert mhur.main(["start"]) == 0
+    output = capsys.readouterr().out
+    assert "reason=game-access" in output and "hidden-example" not in output
+    (stopped,) = [line for line in output.splitlines() if "Tracking stopped" in line]
+    assert "stage=recording" in stopped

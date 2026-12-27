@@ -46,6 +46,29 @@ def test_sql_and_cli_agree(tmp_path):
         assert history.report(db, "p", until=1)["summary"]["rate"] is None
 
 
+def test_example_ignores_inherited_store(tmp_path):
+    import subprocess
+    import sys
+    from test_workflow import isolated
+    from test_recheck import observe
+
+    other = tmp_path / "unrelated"
+    other.mkdir()
+    observe(other)
+    env = isolated(tmp_path)
+    env["MHUR_LEGACY_PARENT"] = str(other)
+    result = subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).resolve())],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["completed"] == 4
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         print(json.dumps(example(Path(directory).resolve()), sort_keys=True))

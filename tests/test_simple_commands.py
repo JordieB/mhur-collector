@@ -349,3 +349,28 @@ def test_message_for_idle_game(monkeypatch, capsys):
     text = capsys.readouterr().out
     assert "stage=recording" in text and "reason=game-access" in text
     assert "hidden-example" not in text and "private_" not in text
+
+
+@pytest.mark.parametrize("command", ["start", "reparse", "clear-cache"])
+def test_foreign_part_guidance(tmp_path, command, monkeypatch, capsys):
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    foreign = root / "result-private.part"
+    foreign.write_bytes(b"hidden-example")
+    before = {file: file.read_bytes() for file in root.iterdir()}
+    if command == "start":
+        from mhur_collector import mhur
+
+        monkeypatch.setattr(mhur, "doctor", lambda: pytest.fail("unexpected live setup"))
+        assert mhur.main(["start", "--profile", "p", "--diagnostics"]) == 3
+        line = capsys.readouterr().out
+    else:
+        response = installed(tmp_path, command, "--profile", "p")
+        assert response.returncode == 3
+        line = response.stdout + response.stderr
+    assert "reason=cache-foreign" in line and "Preserve" in line
+    assert "result-private" not in line and "hidden-example" not in line
+    assert "Use reparse" not in line and "reason=parser" not in line
+    assert before == {file: file.read_bytes() for file in root.iterdir()}
