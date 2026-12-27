@@ -1,0 +1,99 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from test_recheck import observe
+
+
+def installed(root, *args):
+    binary = Path(sys.executable).with_name(
+        "mhur-collector.exe" if os.name == "nt" else "mhur-collector"
+    )
+    return subprocess.run(
+        [str(binary), *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        env=dict(
+            os.environ,
+            HOME=str(root),
+            LOCALAPPDATA=str(root),
+            USERPROFILE=str(root),
+            XDG_DATA_HOME=str(root / "data"),
+            XDG_CACHE_HOME=str(root / "cache"),
+        ),
+    )
+
+
+def test_commands(tmp_path):
+    result = installed(tmp_path, "--help")
+    assert result.returncode == 0
+    assert "{start,history,detail,reparse,clear-cache}" in result.stdout
+    assert installed(tmp_path, "start", "--profile", "p").returncode == 2
+
+
+def test_installed_recovery(tmp_path):
+    observe(tmp_path)
+    for command in (
+        "reparse",
+        "reparse",
+        "history",
+        "detail",
+        "clear-cache",
+        "clear-cache",
+        "detail",
+    ):
+        args = ["1"] if command == "detail" else []
+        result = installed(tmp_path, command, *args, "--profile", "p", "--local", str(tmp_path))
+        assert result.returncode == 0, result.stderr
+        if command == "detail":
+            assert "own" in result.stdout
+    assert not list((tmp_path / "mhur-diagnostics").glob("*-*.json"))
+
+
+def test_missing_root(tmp_path):
+    for _ in range(2):
+        for command in ("clear-cache", "reparse"):
+            assert installed(tmp_path, command, "--profile", "p").returncode == 0
+
+
+def test_parser_fault(tmp_path, monkeypatch):
+    from mhur_collector import occurrence
+    import pytest
+
+    def fault(*args, **kwargs):
+        assert list((tmp_path / "mhur-diagnostics").glob("*-*.json"))
+        raise RuntimeError("synthetic fault")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(occurrence, "completion", fault)
+        with pytest.raises(RuntimeError):
+            observe(tmp_path)
+    assert list((tmp_path / "mhur-diagnostics").glob("*-*.json"))
+    result = installed(tmp_path, "reparse", "--profile", "p", "--local", str(tmp_path))
+    assert result.returncode == 0
+    assert "completed" in result.stdout
+
+
+def test_clear_selective(tmp_path):
+    from contextlib import closing
+    from mhur_collector import diagnostics, history, outbox
+
+    record, _ = observe(tmp_path)
+    home = tmp_path / "mhur-history"
+    cache = tmp_path / "mhur-diagnostics"
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        diagnostics.Cache(cache, outbox.Queue(home, db).owner).save(dict(record, profile="other"))
+    original = {p: p.read_bytes() for p in cache.iterdir()}
+    extra = cache / "private.json"
+    extra.write_bytes(b"foreign")
+    args = ["clear-cache", "--local", str(tmp_path), "--profile", "p"]
+    assert installed(tmp_path, *args).returncode == 3
+    assert all(p.read_bytes() == blob for p, blob in original.items())
+    assert extra.read_bytes() == b"foreign"
+    extra.unlink()
+    assert installed(tmp_path, *args).returncode == 0
+    (other,) = cache.glob("*-*.json")
+    assert other.read_bytes() == original[other]
