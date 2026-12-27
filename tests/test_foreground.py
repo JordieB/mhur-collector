@@ -236,3 +236,30 @@ def test_recovery_reports_separately(tmp_path, scoped, capsys, monkeypatch):
     error = capsys.readouterr()
     assert not error.out and "session=" in error.err and "detail" in error.err
     assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+def test_stop_during_status_reports_actual_commit(tmp_path, monkeypatch, scoped, capsys):
+    from pathlib import Path
+
+    feeds = scoped(packets())
+    replace = Path.replace
+    interrupted = []
+
+    def interrupt(temp, dest):
+        if dest.name == "health.json":
+            stats = json.loads(temp.read_bytes())
+            if stats["committed"] == 1 and not interrupted:
+                interrupted.append(True)
+                raise KeyboardInterrupt
+        return replace(temp, dest)
+
+    monkeypatch.setattr(Path, "replace", interrupt)
+    assert start(tmp_path, "--diagnostics") == 0
+    assert interrupted and feeds[0].pipe.closed
+    console = capsys.readouterr().out
+    debug = lines(tmp_path, console)
+    for text in (console, debug):
+        assert "committed=1" in text and "partial input" not in text
+    status = json.loads((tmp_path / "mhur-diagnostics" / "health.json").read_bytes())
+    assert status["state"] == "stopped" and status["committed"] == 1
+    assert len(invoke(tmp_path, "history")["history"]) == 1

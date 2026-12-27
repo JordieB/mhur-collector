@@ -185,3 +185,25 @@ def test_debug_categories():
 
     assert watchlog.category(sqlite3.Error("private")) == "sqlite3.Error"
     assert watchlog.category(subprocess.CalledProcessError(1, "private")) == "SubprocessError"
+
+
+@pytest.mark.parametrize("phase", ["construct", "start", "running"])
+def test_interrupt_during_worker_setup(monkeypatch, phase):
+    from unittest.mock import Mock
+
+    process = Mock(stdout=io.BytesIO())
+    process.poll.return_value = None
+    monkeypatch.setattr(watch.subprocess, "Popen", Mock(return_value=process))
+    worker = Mock(ident=1 if phase == "running" else None)
+    worker.start.side_effect = KeyboardInterrupt
+    thread = Mock(return_value=worker)
+    if phase == "construct":
+        thread.side_effect = KeyboardInterrupt
+    monkeypatch.setattr(watch.threading, "Thread", thread)
+    meta = dict(ip="192.0.2.1", adapter="00000000-0000-0000-0000-000000000001")
+    with pytest.raises(KeyboardInterrupt), watch.Feed(meta, {12345: 1}):
+        pytest.fail("unexpected feed")
+    process.kill.assert_called_once()
+    process.wait.assert_called_once_with(timeout=5)
+    assert process.stdout.closed
+    assert worker.join.call_count == int(phase == "running")
