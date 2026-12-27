@@ -75,7 +75,8 @@ def validate_reader(path):
 
 def prepare(home):
     validate_location(home)
-    home.mkdir(mode=0o700, exist_ok=True)
+    if not os.path.lexists(home):
+        home.mkdir(mode=0o700, exist_ok=True)
     ordinary(home, True)
     for name in (
         "pending",

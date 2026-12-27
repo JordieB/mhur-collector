@@ -58,6 +58,42 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "invalid profile": (
+        "alias",
+        "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens.",
+    ),
+    "invalid directory": (
+        "not-folder",
+        "A storage folder is a file. Preserve it and check the installation.",
+    ),
+    "unsafe storage link": (
+        "linked-file",
+        "Unsafe storage link. Check the original private files.",
+    ),
+    "unsafe storage object": (
+        "shared-file",
+        "Check storage for links or shared files. Preserve the originals.",
+    ),
+    "private access required": (
+        "permissions",
+        "Use a private storage folder restricted to the current account.",
+    ),
+    "unexpected evidence": (
+        "cache-foreign",
+        "Unexpected cache file. Preserve the cache and check its ownership.",
+    ),
+    "unexpected input": (
+        "cache-foreign",
+        "Unexpected cache file. Preserve the cache and check its ownership.",
+    ),
+    "invalid checksum": (
+        "cache-checksum",
+        "Cache verification failed. Preserve the contents and check the installation marker.",
+    ),
+    "missing cache identity": (
+        "cache-identity",
+        "Cache identity unavailable. Preserve the cache and verify its matching history.",
+    ),
     "invalid legacy parent": (
         "legacy-parent",
         "MHUR_LEGACY_PARENT must be an absolute parent of existing mhur-history. "
@@ -91,6 +127,31 @@ CHECKS = {
 }
 
 
+def storage_error(exc, default):
+    if isinstance(exc, sqlite3.Error):
+        code = getattr(exc, "sqlite_errorcode", 0) & 255
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return (
+                "sqlite-busy",
+                "SQLite database busy. Wait for the current transaction to finish.",
+            )
+        if code == sqlite3.SQLITE_FULL:
+            return "sqlite-full", "History storage is full. Free local disk space and try again."
+        return (
+            "sqlite-unreadable",
+            "SQLite database unreadable. Check access and collector version.",
+        )
+    if isinstance(exc, PermissionError):
+        return (
+            "denied",
+            "Access denied. Use the same account and permission level as start. "
+            "Only if you ran start as administrator, use a trusted administrator terminal.",
+        )
+    if isinstance(exc, NotADirectoryError):
+        return "not-folder", "Expected a storage folder. Verify the private local installation."
+    return default
+
+
 def failure(exc):
     activity = current.get()
     stage = activity.stage if activity else "setup"
@@ -108,8 +169,18 @@ def failure(exc):
     )
     if type(exc) is ValueError and len(exc.args) == 1 and type(exc.args[0]) is str:
         reason, action = CHECKS.get(exc.args[0], (reason, action))
+    reason, action = storage_error(exc, (reason, action))
+    if (
+        activity
+        and activity.command in ("history", "detail")
+        and isinstance(exc, FileNotFoundError)
+    ):
+        reason = "no-history"
+        action = "Database not found. Use the same account and storage location as start."
     counts = (
-        f" {activity.counts()}" if activity and (stage != "setup" or activity.recovered) else ""
+        f" {activity.counts()}"
+        if activity and (activity.frames or activity.recovered or activity.parsed)
+        else ""
     )
     return f"{action} stage={stage} reason={reason}{counts}"
 
