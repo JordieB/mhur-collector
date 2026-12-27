@@ -27,10 +27,15 @@ def test_retired_flag_is_private(tmp_path, flag):
     assert "--help" in response.stderr and "session=" in response.stderr
 
 
-def test_setup_locations(tmp_path):
+def test_setup_locations(tmp_path, monkeypatch):
     from mhur_collector import storage
 
-    data, _ = storage.defaults(__import__("sys").platform, tmp_path)
+    import sys
+
+    if sys.platform.startswith("linux"):
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    data, _ = storage.defaults(sys.platform, tmp_path)
     data.mkdir(parents=True)
     (tmp_path / "mhur-history").mkdir()
     result = installed(tmp_path, "start", "--profile", "p1")

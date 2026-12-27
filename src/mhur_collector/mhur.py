@@ -49,10 +49,28 @@ def stop(name):
     return 0
 
 
+class PublicParser(argparse.ArgumentParser):
+    def error(self, message):
+        reason = "option"
+        remedy = "Check the command and options with --help."
+        if "invalid choice" in message or "required: command" in message:
+            reason = "command"
+            remedy = "Choose a command listed by --help."
+        elif "argument id:" in message or "required: id" in message:
+            reason = "match-id"
+            remedy = "Use a numeric match ID from history. See detail --help."
+        elif "argument --profile:" in message:
+            reason = "profile"
+            remedy = "Supply a local alias after --profile. See --help."
+        with watchlog.invocation("arguments"):
+            watchlog.show(f"stage=arguments reason={reason} {remedy}", "ERROR")
+        self.exit(2)
+
+
 def main(argv=None):
     from mhur_collector import player
 
-    cli = argparse.ArgumentParser(prog="mhur-collector", description=__doc__, allow_abbrev=False)
+    cli = PublicParser(prog="mhur-collector", description=__doc__, allow_abbrev=False)
     sub = cli.add_subparsers(dest="command", required=True)
     player.register(sub)
     return player.execute(cli.parse_args(argv), operation_lock, doctor)
