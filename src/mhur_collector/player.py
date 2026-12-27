@@ -182,6 +182,11 @@ def operate(args, lock, doctor):
 
 
 def execute(args, lock, doctor):
+    with watchlog.invocation(args.command):
+        return dispatch(args, lock, doctor)
+
+
+def dispatch(args, lock, doctor):
     import sys
 
     try:

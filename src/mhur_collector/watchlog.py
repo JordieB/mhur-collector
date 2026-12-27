@@ -2,13 +2,61 @@
 
 from datetime import datetime
 from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 import subprocess
 import sqlite3
+from dataclasses import dataclass, field
+import secrets
+import sys
+
+
+@dataclass
+class Activity:
+    command: str
+    session_id: str = field(default_factory=lambda: secrets.token_hex(6))
+    stage: str = "setup"
+    frames: int = 0
+    retained: int = 0
+    parsed: int = 0
+    committed: int = 0
+    partial: bool = False
+
+    def counts(self):
+        return (
+            f"frames={self.frames} retained={self.retained} "
+            f"parsed={self.parsed} committed={self.committed}"
+        )
+
+
+current: ContextVar[Activity | None] = ContextVar("activity", default=None)
+
+
+@contextmanager
+def invocation(command):
+    activity = Activity(command)
+    token = current.set(activity)
+    try:
+        yield activity
+    finally:
+        current.reset(token)
+
+
+def suffix():
+    activity = current.get()
+    return f" session={activity.session_id}" if activity else ""
 
 
 def show(message, level="INFO"):
-    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {level} {message}", flush=True)
+    activity = current.get()
+    output = sys.stderr if activity and activity.command != "start" else sys.stdout
+    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {level} {message}{suffix()}"
+    try:
+        print(line, flush=True, file=output)
+    except OSError, ValueError:
+        pass
+    if activity:
+        debug(f"{level} {message}")
 
 
 LIMIT = 1_048_576
@@ -75,7 +123,7 @@ def debug(event):
     if _stream is None:
         return
     try:
-        line = f"{datetime.now():%Y-%m-%d %H:%M:%S} DEBUG {event}\n".encode()
+        line = f"{datetime.now():%Y-%m-%d %H:%M:%S} DEBUG {event}{suffix()}\n".encode()
         if _stream.tell() + len(line) > LIMIT:
             reset(_stream)
         _stream.write(line)
