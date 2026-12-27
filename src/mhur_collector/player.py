@@ -126,10 +126,12 @@ def operate(args, lock, doctor):
     outbox.validate_location(home)
     if args.command == "clear-cache":
         outbox.validate_location(cache)
-        if not os.path.lexists(cache):
+        exists = os.path.lexists(cache)
+        if exists:
+            outbox.ordinary(cache, True)
+        if not exists or not any(cache.iterdir()):
             print(json.dumps(dict(cleared=0)))
             return 0
-        outbox.ordinary(cache, True)
         outbox.ordinary(home, True)
     home.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     outbox.prepare(home)

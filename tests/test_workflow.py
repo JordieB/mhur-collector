@@ -125,6 +125,14 @@ def test_clear_without_installation(tmp_path):
     result = installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(root))
     assert result.returncode == 0
     assert not root.exists()
+    cache = root / "mhur-diagnostics"
+    cache.mkdir(mode=0o700, parents=True)
+    for _ in range(2):
+        assert (
+            installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(root)).returncode
+            == 0
+        )
+        assert list(root.iterdir()) == [cache]
 
 
 def test_protected_copies_and_links(tmp_path):
@@ -162,10 +170,58 @@ def test_protected_copies_and_links(tmp_path):
 
 
 def test_overlapping_roots(tmp_path, monkeypatch):
-    from mhur_collector import cli
-
-    from mhur_collector import storage
+    from mhur_collector import cli, storage
 
     monkeypatch.setattr(storage, "locations", lambda _: (tmp_path, tmp_path))
     assert cli.run(["reparse", "--profile", "p"]) == 3
     assert not list(tmp_path.iterdir())
+
+
+def test_default_storage_keeps_data(tmp_path):
+    import json
+    from mhur_collector import storage
+
+    args = ["--profile", "p"]
+    assert installed(tmp_path, "reparse", *args).returncode == 0
+    if sys.platform == "win32":
+        data, cache = [tmp_path / "MHURCollector" / name for name in ("data", "cache")]
+    elif sys.platform == "darwin":
+        data, cache = [
+            tmp_path / "Library" / name / "MHURCollector"
+            for name in ("Application Support", "Caches")
+        ]
+    else:
+        data, cache = [tmp_path / name / "MHURCollector" for name in ("data", "cache")]
+    assert (data / "history.sqlite").is_file()
+    assert not cache.exists()
+    fixture = tmp_path / "synthetic"
+    fixture.mkdir()
+    observe(fixture)
+    # Simulate one existing installation at the platform locations.
+    for name in ("history.sqlite", "queue.id"):
+        (data / name).write_bytes((fixture / "mhur-history" / name).read_bytes())
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    (fixture / "mhur-diagnostics").rename(cache)
+    for _ in range(2):
+        assert installed(tmp_path, "reparse", *args).returncode == 0
+    before = installed(tmp_path, "history", *args)
+    assert len(json.loads(before.stdout)["history"]) == 1
+    for _ in range(2):
+        assert installed(tmp_path, "clear-cache", *args).returncode == 0
+    assert installed(tmp_path, "history", *args).stdout == before.stdout
+    assert not list(cache.glob("*-*.json"))
+    assert storage.locations(tmp_path) == (tmp_path / "mhur-history", tmp_path / "mhur-diagnostics")
+
+
+def test_legacy_default(tmp_path, monkeypatch):
+    from mhur_collector import storage
+    import pytest
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    observe(tmp_path)
+    assert storage.locations(None, "win32", tmp_path) == storage.locations(tmp_path)
+    assert installed(tmp_path, "reparse", "--profile", "p").returncode == 0
+    data, _ = storage.defaults("win32", tmp_path)
+    data.mkdir(parents=True)
+    with pytest.raises(ValueError):
+        storage.locations(None, "win32", tmp_path)
