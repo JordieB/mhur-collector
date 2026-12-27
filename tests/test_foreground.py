@@ -1,6 +1,7 @@
 """Observe automatic commits through independent readers while the feed is open."""
 
 import json
+import re
 import threading
 from unittest.mock import Mock
 
@@ -111,9 +112,74 @@ def test_stop_in_parser_preserves_input(tmp_path, scoped, monkeypatch):
 
 
 @pytest.mark.parametrize("payloads", [[b"unrelated"], packets()[:1], [b"malformed"]])
-def test_stop_without_match(tmp_path, scoped, payloads):
+def test_stop_without_match(tmp_path, scoped, payloads, capsys):
     feeds = scoped(payloads)
     assert start(tmp_path) == 0
     assert feeds[0].pipe.closed
     assert invoke(tmp_path, "history")["history"] == []
     assert not (tmp_path / "mhur-diagnostics").exists()
+    text = capsys.readouterr().out
+    assert "parsed=0" in text and "committed=0" in text
+    assert ("partial" if payloads == packets()[:1] else "no result") in text
+
+
+def lines(root, console):
+    debug = (root / "mhur-history" / "watch-debug.log").read_text()
+    events = [*console.splitlines(), *debug.splitlines()[1:]]
+    for event in events:
+        assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (DEBUG|INFO|WARNING|ERROR) ", event)
+    ids = [re.findall(r"session=([a-f0-9]{12})", event) for event in events]
+    assert ids and all(len(items) == 1 for items in ids)
+    assert len({items[0] for items in ids}) == 1
+    for text in (
+        str(root),
+        "192.0.2.1",
+        "12345",
+        "secret-example",
+        packets()[0].hex(),
+        "hidden_name",
+    ):
+        assert text not in debug + console
+    return debug
+
+
+@pytest.mark.parametrize("diagnostics", [False, True])
+def test_session_events(tmp_path, monkeypatch, scoped, diagnostics, capsys):
+    seen = set()
+    for _ in range(2):
+        scoped(packets())
+        options = ["--diagnostics"] if diagnostics else []
+        assert start(tmp_path, *options) == 0
+        output = capsys.readouterr()
+        assert not output.err
+        log = lines(tmp_path, output.out)
+        for text in (output.out, log):
+            assert "recording" in text and "processing" in text and "persistence" in text
+            assert "frames=2" in text and "parsed=1" in text and "committed=1" in text
+            assert f"retained={int(diagnostics)}" in text
+            assert "saved or updated" in text
+        seen.add(re.findall(r"session=([a-f0-9]{12})", log)[0])
+    assert len(seen) == 2
+    assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+@pytest.mark.parametrize("stage", ["processing", "persistence"])
+def test_private_fault(tmp_path, scoped, monkeypatch, stage, capsys):
+    from mhur_collector import history, occurrence
+
+    feeds = scoped(packets())
+    target = (history, "save") if stage == "persistence" else (occurrence, "completion")
+    with monkeypatch.context() as broken:
+        broken.setattr(*target, Mock(side_effect=OSError("secret-example")))
+        assert start(tmp_path, "--diagnostics") == 3
+    assert feeds[0].pipe.closed
+    console = capsys.readouterr().out
+    private = lines(tmp_path, console)
+    for text in (console, private):
+        assert "ERROR" in text and f"stage={stage}" in text
+        assert "committed=0" in text and "reparse" in text
+        assert "saved or updated" not in text
+    assert len(list((tmp_path / "mhur-diagnostics").glob("*-*.json"))) == 1
+    assert not invoke(tmp_path, "history")["history"]
+    invoke(tmp_path, "reparse")
+    assert len(invoke(tmp_path, "history")["history"]) == 1
