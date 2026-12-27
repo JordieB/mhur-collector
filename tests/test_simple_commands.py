@@ -219,3 +219,52 @@ def test_direct_reasons(tmp_path, monkeypatch, capsys, case):
     text = capsys.readouterr().out
     assert "session=" in text and f"reason={case}" in text
     assert "secret-example" not in text
+
+
+@pytest.mark.parametrize("command", ["start", "reparse", "clear-cache"])
+def test_disk_full_before_open(command, tmp_path, monkeypatch, capsys):
+    import errno
+    from mhur_collector import mhur, storage
+
+    def fail(*args):
+        raise OSError(errno.ENOSPC, "hidden-example")
+
+    monkeypatch.setattr(storage, "locations", fail)
+    assert mhur.main([command]) == 3
+    output = capsys.readouterr()
+    text = output.out + output.err
+    assert "reason=disk-full" in text and "space" in text
+    assert "hidden-example" not in text and "frames=0" not in text
+
+
+@pytest.mark.parametrize("command", ["clear-cache", "reparse"])
+def test_orphaned_diagnostics(tmp_path, command):
+    from test_recheck import observe
+
+    observe(tmp_path)
+    owner = tmp_path / "mhur-history" / "queue.id"
+    owner.unlink()
+    response = installed(tmp_path, command)
+    assert response.returncode == 3
+    assert "reason=cache-identity" in response.stderr
+    assert not owner.exists()
+
+
+@pytest.mark.parametrize("command", ["clear-cache", "reparse"])
+def test_bad_status(tmp_path, command):
+    from test_recheck import observe
+
+    observe(tmp_path)
+    status = tmp_path / "mhur-diagnostics" / "health.json"
+    status.write_bytes(b'{"hidden-example":')
+    response = installed(tmp_path, command)
+    assert response.returncode == 3 and not response.stdout
+    assert "reason=cache-status" in response.stderr
+    assert "hidden-example" not in response.stderr
+    assert status.read_bytes() == b'{"hidden-example":'
+
+
+def test_retired_start_flag_advice(tmp_path):
+    error = installed(tmp_path, "start", "--accept-owned-udp")
+    assert error.returncode == 2
+    assert "start --help" in error.stderr and "mhur-collector start" in error.stderr
