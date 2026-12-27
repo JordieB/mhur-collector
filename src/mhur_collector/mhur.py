@@ -22,17 +22,34 @@ def operation_lock(lock):
 
 
 def doctor():
-    checks = {
-        "Windows x64 CPython 3.14.11": capture.supported_shutdown(),
-        "Pinned dumpcap": capture.d.EXE.is_file() and capture.o.sha(capture.d.EXE) == capture.d.PIN,
-        "Npcap library": Path(r"C:\Windows\System32\Npcap\wpcap.dll").is_file(),
-    }
-    for name, ok in checks.items():
-        if watchlog.active:
-            watchlog.debug(f"{name}: {ok}")
-            continue
-        print(name, "present" if ok else "missing or unsupported")
-    return all(checks.values())
+    executable = capture.d.EXE
+    issues = []
+    runtime = capture.supported_shutdown()
+    if not runtime:
+        issues.append(("runtime", "Use Windows x64 and the required CPython version."))
+    try:
+        if not executable.is_file():
+            issues.append(("recorder-missing", "Install the required Wireshark dumpcap."))
+        elif capture.o.sha(executable) != capture.d.PIN:
+            issues.append(("recorder-version", "Install the pinned dumpcap version."))
+    except OSError:
+        issues.append(("recorder-access", "Check permission to read dumpcap."))
+    library = Path(r"C:\Windows\System32\Npcap\wpcap.dll").is_file()
+    if not library:
+        issues.append(("library", "Install or repair the Npcap library."))
+    if watchlog.active:
+        watchlog.debug(f"Windows x64 CPython 3.14.11: {runtime}")
+        watchlog.debug(
+            f"Pinned dumpcap: {not any(key.startswith('recorder') for key, _ in issues)}"
+        )
+        watchlog.debug(f"Npcap library: {library}")
+        if issues:
+            code, action = issues[0]
+            watchlog.show(f"Cannot start. {action} See README. stage=setup reason={code}", "ERROR")
+    else:
+        for _, hint in issues:
+            print(hint)
+    return not issues
 
 
 def stop(name):

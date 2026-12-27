@@ -177,10 +177,6 @@ def operate(args, lock, doctor):
             if not doctor():
                 if recorder:
                     recorder.failed = True
-                watchlog.show(
-                    "Setup needs attention. See README setup steps and check the private log.",
-                    "ERROR",
-                )
                 return 3
             watchlog.debug("Startup checks passed")
             watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
