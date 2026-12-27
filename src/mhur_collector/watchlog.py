@@ -83,10 +83,6 @@ CHECKS = {
         "pending-write",
         "Could not commit pending results. Check local writes and free space before using reparse.",
     ),
-    "bad queue installation": (
-        "queue-format",
-        "Queue identity has the wrong length. Preserve pending writes and verify the installation.",
-    ),
     "parser version": (
         "pending-version",
         "The pending writer version is unsupported. Use the matching collector version.",
@@ -104,16 +100,6 @@ CHECKS = {
         "Log changed during backup. Close other writers before you try again.",
     ),
     "short backup": ("backup-write", "Incomplete backup. Check disk space and write access."),
-    "direct local home required": ("direct", "Select an absolute private folder outside Git."),
-    "archive protected": (
-        "archive",
-        "Storage overlaps the protected archive. Choose separate private folders.",
-    ),
-    "separate storage": (
-        "overlap",
-        "History and cache overlap. Check your platform storage settings.",
-    ),
-    "local only": ("remote", "Use local storage. Network folders are unsupported."),
     "invalid status data": (
         "cache-status",
         "Diagnostic status is malformed. Preserve the cache and check the original installation.",
