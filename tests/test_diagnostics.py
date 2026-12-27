@@ -107,7 +107,7 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
     assert (
         launch.run(
             [
-                "watch",
+                "start",
                 "--profile",
                 "p",
                 "--local",
@@ -157,7 +157,7 @@ def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
             patch.setattr(migrations, "STEPS", migrations.STEPS[:1])
             migrations.upgrade(db)
     args = [
-        "watch",
+        "start",
         "--profile",
         "p",
         "--local",
@@ -189,7 +189,7 @@ def test_setup_failure(tmp_path, monkeypatch):
     assert (
         launch.run(
             [
-                "watch",
+                "start",
                 "--profile",
                 "p",
                 "--local",

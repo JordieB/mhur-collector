@@ -53,11 +53,11 @@ def test_private_recheck_cli(tmp_path, capsys):
         weak = dict(expected, link=None, cards=[("unknown", None)] * 4, supported=False)
         history.save(db, "p", weak, "watch", 1)
 
-    args = ["reprocess-diagnostics", "--local", str(tmp_path), "--profile"]
+    args = ["reparse", "--local", str(tmp_path), "--profile"]
     assert launch.run([*args, "other"]) == 0
     assert json.loads(capsys.readouterr().out)["results"] == []
     for _ in range(2):
-        result = invoke(tmp_path, "reprocess-diagnostics")
+        result = invoke(tmp_path, "reparse")
         assert result["results"][0]["status"] == "completed"
         assert record["stream"] not in json.dumps(result)
     with closing(history.open_db(home / "history.sqlite")) as db:
@@ -74,7 +74,7 @@ def test_private_recheck_cli(tmp_path, capsys):
 def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monkeypatch):
     from mhur_collector import cli as launch
 
-    args = ["reprocess-diagnostics", "--local", str(tmp_path), "--profile", "p"]
+    args = ["reparse", "--local", str(tmp_path), "--profile", "p"]
     assert launch.run(args) == 0
     assert json.loads(capsys.readouterr().out)["results"] == []
     observe(tmp_path)
@@ -104,7 +104,7 @@ def test_abstain_only_on_authenticated_structural_failure(tmp_path):
 
     original: dict[Path, bytes] = snapshot()
     for _ in range(2):
-        items = invoke(tmp_path, "reprocess-diagnostics")["results"]
+        items = invoke(tmp_path, "reparse")["results"]
         assert len(items) == 3
         assert sorted(r["status"] for r in items) == ["abstained", "abstained", "completed"]
         assert {s for r in items if r["status"] == "abstained" for s in r["issues"]} == {

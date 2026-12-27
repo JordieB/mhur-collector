@@ -1,10 +1,10 @@
-"""The installed command exposes scoped capture and demo."""
+"""The installed command exposes one match workflow."""
 
 import subprocess
 import sys
 
 
-def test_installed_help_exposes_capture_and_demo(tmp_path):
+def test_installed_help_exposes_player_workflow(tmp_path):
     result = subprocess.run(
         [sys.executable, "-I", "-B", "-m", "mhur_collector", "--help"],
         cwd=tmp_path,
@@ -13,23 +13,36 @@ def test_installed_help_exposes_capture_and_demo(tmp_path):
         timeout=10,
     )
     assert result.returncode == 0
-    assert "capture" in result.stdout
-    assert "demo" in result.stdout
+    assert "{start,history,detail,reparse,clear-cache}" in result.stdout
 
 
-def test_capture_requires_explicit_consent(monkeypatch):
+def test_consent_and_retired_interfaces(monkeypatch):
     import pytest
-    from mhur_collector import durable_capture, mhur
+    from mhur_collector import mhur, player
 
     calls = []
-    monkeypatch.setattr(durable_capture, "run", lambda: calls.append(True))
-    with pytest.raises(SystemExit) as exc:
-        mhur.main(["capture"])
-    assert exc.value.code == 2
-    with pytest.raises(SystemExit):
-        mhur.main(["capture", "--authorized-game"])
+    monkeypatch.setattr(player, "execute", lambda *args: calls.append(True))
+    for command in (
+        "watch",
+        "import-history",
+        "summary",
+        "retry",
+        "reprocess-diagnostics",
+        "start",
+        "stop",
+        "replay",
+        "capture",
+        "demo",
+        "doctor",
+    ):
+        with pytest.raises(SystemExit) as exc:
+            mhur.main([command, "--profile", "p"])
+        assert exc.value.code == 2
+    for flag in ("--accept-owned", "--accept-private-raw", "--authorized-game-session"):
+        with pytest.raises(SystemExit):
+            mhur.main(["start", "--profile", "p", flag])
     assert not calls
-    assert mhur.main(["capture", "--authorized-game-session"]) == 0
+    mhur.main(["start", "--profile", "p", "--accept-owned-udp"])
     assert calls == [True]
 
 
@@ -48,4 +61,4 @@ def test_console_script_away_from_checkout(tmp_path):
         timeout=10,
     )
     assert result.returncode == 0
-    assert "capture" in result.stdout and "demo" in result.stdout
+    assert "{start,history,detail,reparse,clear-cache}" in result.stdout
