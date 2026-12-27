@@ -58,7 +58,17 @@ def outcome():
 
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
+STATUS_LIMIT = (
+    "cache-status",
+    "Diagnostic status exceeds its size limit. Preserve the cache and check its source.",
+)
 CHECKS = {
+    "oversize status": STATUS_LIMIT,
+    "oversize legacy status": STATUS_LIMIT,
+    "oversize temporary result": (
+        "cache-work",
+        "Temporary result exceeds its size limit. Preserve the cache and verify ownership.",
+    ),
     "ownership backlog": (
         "recording-backlog",
         "The verified input buffer is full. Close heavy tasks before restarting.",
