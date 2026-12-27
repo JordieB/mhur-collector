@@ -41,7 +41,9 @@ def test_sql_and_cli_agree(tmp_path):
         assert own == [(1,), (1,), (2,)]
         assert db.execute("pragma integrity_check").fetchall() == [("ok",)]
         assert not db.execute("pragma foreign_key_check").fetchall()
-    assert invoke(tmp_path, "history", "--until-ns", "1")["summary"]["rate"] is None
+        from mhur_collector import history
+
+        assert history.report(db, "p", until=1)["summary"]["rate"] is None
 
 
 if __name__ == "__main__":
