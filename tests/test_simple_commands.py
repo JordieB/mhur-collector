@@ -80,3 +80,35 @@ def test_setup_storage_failures(tmp_path, reason, monkeypatch):
     for text in ("private_alias", str(tmp_path), "Traceback", "ValueError"):
         assert text not in response.stdout + response.stderr
     assert "session=" in response.stdout
+
+
+def test_explicit_legacy_only(tmp_path, monkeypatch):
+    from mhur_collector import storage
+
+    folder = tmp_path / "custom"
+    monkeypatch.setenv("MHUR_LEGACY_PARENT", str(folder))
+    with pytest.raises(ValueError):
+        storage.locations()
+    assert not folder.exists()
+    (folder / "mhur-history").mkdir(parents=True, mode=0o700)
+    assert storage.locations() == storage.locations(folder)
+    assert storage.locations(tmp_path) != storage.locations()
+    monkeypatch.setenv("MHUR_LEGACY_PARENT", "relative")
+    with pytest.raises(ValueError):
+        storage.locations()
+
+
+@pytest.mark.parametrize(
+    "args,reason",
+    [
+        (["hidden-example"], "command"),
+        (["detail"], "match-id"),
+        (["detail", "hidden-example"], "match-id"),
+        (["start", "--profile"], "profile"),
+    ],
+)
+def test_argument_classification(tmp_path, args, reason):
+    result = installed(tmp_path, *args)
+    assert result.returncode == 2
+    assert "hidden-example" not in result.stderr
+    assert f"reason={reason}" in result.stderr and "session=" in result.stderr
