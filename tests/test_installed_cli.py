@@ -28,7 +28,6 @@ def test_consent_and_retired_interfaces(monkeypatch):
         "summary",
         "retry",
         "reprocess-diagnostics",
-        "start",
         "stop",
         "replay",
         "capture",
@@ -38,11 +37,16 @@ def test_consent_and_retired_interfaces(monkeypatch):
         with pytest.raises(SystemExit) as exc:
             mhur.main([command, "--profile", "p"])
         assert exc.value.code == 2
-    for flag in ("--accept-owned", "--accept-private-raw", "--authorized-game-session"):
+    for flag in (
+        "--accept-owned-udp",
+        "--accept-owned",
+        "--accept-private-raw",
+        "--authorized-game-session",
+    ):
         with pytest.raises(SystemExit):
             mhur.main(["start", "--profile", "p", flag])
     assert not calls
-    mhur.main(["start", "--profile", "p", "--accept-owned-udp"])
+    mhur.main(["start"])
     assert calls == [True]
 
 

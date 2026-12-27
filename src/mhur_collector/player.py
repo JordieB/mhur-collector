@@ -1,7 +1,6 @@
 """Foreground-only opt-in and private history controls."""
 
 from contextlib import closing, ExitStack
-from pathlib import Path
 import json
 import os
 import re
@@ -29,28 +28,14 @@ def register(sub):
     }
     for action, description in commands.items():
         cmd = sub.add_parser(action, allow_abbrev=False, help=description)
-        cmd.add_argument(
-            "--profile", required=True, help="local alias, 1..32 plain letters, digits, - or _"
-        )
-        cmd.add_argument(
-            "--local",
-            type=Path,
-            help="private parent of mhur-history",
-        )
-        cmd.set_defaults(pending_bytes=1048576, pending_seconds=86400)
-        if action in ("start", "reparse"):
-            cmd.add_argument("--pending-bytes", type=int, default=1048576)
-            cmd.add_argument("--pending-seconds", type=int, default=86400)
-        elif action in ("history", "detail"):
-            cmd.add_argument("--from-ns", "--from-utc", type=readout.bound, default=0)
-            cmd.add_argument("--text", action="store_true")
-            cmd.add_argument("--until-ns", "--until-utc", type=readout.bound, default=2**63 - 1)
-            cmd.add_argument("--phase", choices=["last"], default="last")
-            cmd.add_argument("--category", choices=history.CATEGORIES)
+        cmd.add_argument("--profile", default="p1", help="local alias (default p1)")
+        cmd.set_defaults(local=None, pending_bytes=1048576, pending_seconds=86400)
+        if action in ("history", "detail"):
+            cmd.set_defaults(from_ns=0, until_ns=2**63 - 1, phase="last", category=None)
+            cmd.add_argument("--json", action="store_false", dest="text", help="print JSON")
         if action == "detail":
             cmd.add_argument("id", type=int)
         if action == "start":
-            cmd.add_argument("--accept-owned-udp", required=True, action="store_true")
             cmd.add_argument(
                 "--diagnostics",
                 action="store_true",
