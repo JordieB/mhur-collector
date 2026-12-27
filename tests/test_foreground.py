@@ -266,3 +266,43 @@ def test_stop_during_status_reports_actual_commit(tmp_path, monkeypatch, scoped,
     status = json.loads((tmp_path / "mhur-diagnostics" / "health.json").read_bytes())
     assert status["state"] == "stopped" and status["committed"] == 1
     assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+def test_bare_commands(tmp_path, scoped, capsys):
+    from test_workflow import installed
+
+    feeds = scoped(packets())
+    assert cli.run(["start"]) == 0 and feeds[0].pipe.closed
+    assert "committed=1" in capsys.readouterr().out
+    assert not (tmp_path / "mhur-diagnostics").exists()
+    saved = installed(tmp_path, "history", "--json")
+    assert saved.returncode == 0
+    result = json.loads(saved.stdout)
+    assert result["profile"] == "p1"
+    (match,) = result["history"]
+    key = str(match["id"])
+    assert json.loads(installed(tmp_path, "detail", key, "--json").stdout) == match
+    for command in (["history"], ["detail", key]):
+        output = installed(tmp_path, *command)
+        assert output.returncode == 0 and "own 4" in output.stdout
+        assert not output.stdout.lstrip().startswith("{")
+    assert json.loads(installed(tmp_path, "reparse").stdout)["results"] == []
+    assert json.loads(installed(tmp_path, "clear-cache").stdout)["cleared"] == 0
+    assert installed(tmp_path, "history", "--json").stdout == saved.stdout
+
+
+@pytest.mark.parametrize("stage", ["processing", "persistence"])
+def test_actionable_result_errors(tmp_path, scoped, monkeypatch, stage, capsys):
+    from mhur_collector import occurrence, history
+
+    scoped(packets())
+    module, method = (history, "save") if stage == "persistence" else (occurrence, "completion")
+    monkeypatch.setattr(module, method, Mock(side_effect=OSError("secret-example")))
+    assert start(tmp_path) == 3
+    console = capsys.readouterr().out
+    assert "session=" in console and f"stage={stage}" in console
+    assert "secret-example" not in console
+    if stage == "processing":
+        assert "no retained" in console.lower() and "reparse" not in console
+    else:
+        assert "pending" in console.lower() and "reparse" in console

@@ -192,3 +192,30 @@ def test_cache_safety_advice(tmp_path, command, fault):
     assert "preserve" in result.stderr.lower() and "unknown-secret" not in result.stderr
     assert "Run reparse" not in result.stderr and "Traceback" not in result.stderr
     assert all(path.read_bytes() == data for path, data in before.items())
+
+
+@pytest.mark.parametrize(
+    "case", ["archive", "permissions", "writer-busy", "diagnostic-backup", "pending-invalid"]
+)
+def test_direct_reasons(tmp_path, monkeypatch, capsys, case):
+    from mhur_collector import mhur, player
+
+    exception = {
+        "archive": ValueError("archive protected"),
+        "permissions": ValueError("private access required"),
+        "writer-busy": OSError("secret-example"),
+        "diagnostic-backup": ValueError("bad backup"),
+        "pending-invalid": ValueError("incomplete pending record"),
+    }[case]
+
+    def fail(*args):
+        raise exception
+
+    if case == "writer-busy":
+        monkeypatch.setattr(mhur, "operation_lock", fail)
+    else:
+        monkeypatch.setattr(player, "operate", fail)
+    assert mhur.main(["start"]) == 3
+    text = capsys.readouterr().out
+    assert "session=" in text and f"reason={case}" in text
+    assert "secret-example" not in text
