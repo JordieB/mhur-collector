@@ -42,3 +42,41 @@ def test_setup_locations(tmp_path, monkeypatch):
     assert result.returncode == 3
     assert "legacy" in result.stdout.lower() and "session=" in result.stdout
     assert str(tmp_path) not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["repository", "linked-folder", "shared-queue", "queue-format", "schema-version"],
+)
+def test_setup_storage_failures(tmp_path, reason, monkeypatch):
+    import sys
+    import sqlite3
+    from contextlib import closing
+    from mhur_collector import storage
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    data, _ = storage.defaults(sys.platform, tmp_path)
+    data.parent.mkdir(parents=True)
+    if reason == "linked-folder":
+        private = tmp_path / "private"
+        private.mkdir(mode=0o700)
+        data.symlink_to(private, target_is_directory=True)
+    else:
+        data.mkdir(mode=0o700)
+    if reason == "repository":
+        (tmp_path / ".git").mkdir()
+    if reason == "schema-version":
+        with closing(sqlite3.connect(data / "history.sqlite")) as db:
+            db.execute("pragma user_version = 999")
+    if reason in ("queue-format", "shared-queue"):
+        marker = data / "queue.id"
+        marker.write_bytes(b"bad")
+        if reason == "shared-queue":
+            (data / "second").hardlink_to(marker)
+    response = installed(tmp_path, "start", "--profile", "private_alias")
+    assert response.returncode == 3
+    assert f"reason={reason}" in response.stdout
+    for text in ("private_alias", str(tmp_path), "Traceback", "ValueError"):
+        assert text not in response.stdout + response.stderr
+    assert "session=" in response.stdout
