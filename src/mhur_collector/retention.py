@@ -3,7 +3,10 @@
 import base64, hashlib, ipaddress, json, os, struct, time, uuid
 from pathlib import Path
 
-ROOT = Path.home() / "MHUR-local-archive"
+from mhur_collector.storage import defaults
+import sys
+
+ROOT = defaults(sys.platform, Path.home())[1]
 MAX = 262144
 
 

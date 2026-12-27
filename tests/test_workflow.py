@@ -97,3 +97,24 @@ def test_clear_selective(tmp_path):
     assert installed(tmp_path, *args).returncode == 0
     (other,) = cache.glob("*-*.json")
     assert other.read_bytes() == original[other]
+
+
+def test_platforms(tmp_path, monkeypatch):
+    from mhur_collector import retention
+
+    assert retention.ROOT.name in {"cache", "MHURCollector"}
+    from mhur_collector import storage
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    app = tmp_path / "MHURCollector"
+    assert storage.locations(None, "win32", tmp_path) == (app / "data", app / "cache")
+    for system, data, cache in [
+        ("darwin", "Library/Application Support", "Library/Caches"),
+        ("linux", "data", "cache"),
+    ]:
+        assert storage.locations(None, system, tmp_path) == (
+            tmp_path / data / "MHURCollector",
+            tmp_path / cache / "MHURCollector",
+        )
