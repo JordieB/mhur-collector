@@ -191,14 +191,15 @@ def test_debug_categories():
 def test_interrupt_during_worker_setup(monkeypatch, phase):
     from unittest.mock import Mock
 
-    process = Mock(stdout=io.BytesIO())
-    process.poll.return_value = None
+    process = Mock(stdout=io.BytesIO(), poll=Mock(return_value=None))
     monkeypatch.setattr(watch.subprocess, "Popen", Mock(return_value=process))
-    worker = Mock(ident=1 if phase == "running" else None)
-    worker.start.side_effect = KeyboardInterrupt
-    thread = Mock(return_value=worker)
-    if phase == "construct":
-        thread.side_effect = KeyboardInterrupt
+    worker = Mock(
+        ident=1 if phase == "running" else None,
+        start=Mock(side_effect=KeyboardInterrupt),
+    )
+    thread = Mock(
+        return_value=worker, side_effect=KeyboardInterrupt if phase == "construct" else None
+    )
     monkeypatch.setattr(watch.threading, "Thread", thread)
     meta = dict(ip="192.0.2.1", adapter="00000000-0000-0000-0000-000000000001")
     with pytest.raises(KeyboardInterrupt), watch.Feed(meta, {12345: 1}):
