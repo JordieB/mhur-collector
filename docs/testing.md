@@ -28,6 +28,12 @@ Use the [Hatch environment and checks](../README.md#development) from the checko
 | Session IDs, stage counts, redaction, error handling and log safety                                           | `test_foreground.py` • `test_session_events`, `test_private_fault`, `test_log_failure_preserves_recording`. `test_watch.py` • `test_private_session_log`        |
 | Decoder agreement, attribution and unsupported results                                                        | `test_occurrence.py` • `test_stream_and_retained_fragments_agree`. `test_report.py` • `test_independent_example`, `test_completion_without_supported_mode`      |
 
+## Storage isolation and interruption messages
+
+- `test_example.py` • `test_example_ignores_inherited_store` runs the standalone four-match example with another synthetic history selected in its environment. `test_simple_commands.py` • `test_storage_alias_override` checks explicit selection of an existing store.
+- `test_simple_commands.py` • `test_foreign_part_guidance` checks safe refusal by diagnostic tracking, reparse and cleanup. `test_oversized_cache_work` checks that excessive work or status files survive with the right recovery message.
+- `test_watch.py` • `test_stop_while_waiting` checks the recording stage on interruption before the first connection. `test_recorder_early_exit` checks the reason, session and next step. `test_status_transitions` checks warning cadence and reconnect behavior.
+
 ## Verification limits
 
 The foreground tests inject scoped synthetic packets and interrupt the running command. Independent installed processes read the committed database while the feed stays open. Adapter tests use fake processes. Platform tests use isolated folders.
