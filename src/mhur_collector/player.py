@@ -207,7 +207,7 @@ def dispatch(args, lock, doctor):
             if isinstance(exc, ReadError):
                 message = str(exc)
             elif isinstance(exc, FileNotFoundError):
-                message = "Database not found. Use the same account and --local parent as start."
+                message = "Database not found. Use the same account and storage location as start."
             elif isinstance(exc, PermissionError):
                 message = (
                     "Access denied. Use the same account and permission level as start. "
@@ -219,17 +219,14 @@ def dispatch(args, lock, doctor):
                     message = "SQLite database busy. Wait for the current transaction to finish."
                 else:
                     message = "SQLite database unreadable. Check access and collector version."
-            elif isinstance(exc, (OSError, ValueError, RuntimeError)):
-                message = "Check --local. Use an absolute local folder outside Git and the archive."
             else:
-                raise
+                message = watchlog.failure(exc)
             watchlog.show(message, "ERROR")
             return 3
         if args.command == "start":
-            watchlog.show(f"Tracking stopped. {watchlog.failure(exc)}", "ERROR")
+            activity = watchlog.current.get()
+            state = "Cannot start" if activity and activity.stage == "setup" else "Tracking stopped"
+            watchlog.show(f"{state}. {watchlog.failure(exc)}", "ERROR")
             return 3
-        watchlog.show(
-            f"{watchlog.failure(exc)} Check local ownership and the original profile.",
-            "ERROR",
-        )
+        watchlog.show(watchlog.failure(exc), "ERROR")
         return 3

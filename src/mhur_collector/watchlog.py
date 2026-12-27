@@ -82,7 +82,7 @@ CHECKS = {
     ),
     "bad queue installation": (
         "queue-format",
-        "The queue identity file has the wrong length. Restore the matching data backup before retrying.",
+        "The queue identity file has the wrong length. Leave pending writes intact. Verify the matching backup before any repair.",
     ),
     "unsupported history version": (
         "schema-version",
@@ -95,19 +95,23 @@ def failure(exc):
     activity = current.get()
     stage = activity.stage if activity else "setup"
     guidance = {
-        "recording": "Check game setup and scoped access.",
-        "processing": "Check parser compatibility. Run reparse for retained inputs.",
-        "persistence": "Check available space and permissions. Run reparse after repairs.",
-        "recovery": "Check pending writes and free space. Run reparse with the same profile.",
+        "recording": ("feed", "Check game setup and scoped access before restarting."),
+        "processing": ("parser", "Check parser compatibility. Use reparse for retained inputs."),
+        "persistence": ("save", "Check local write permissions and space before restarting."),
+        "recovery": (
+            "pending",
+            "Check pending writes and available space. Use reparse with the original profile.",
+        ),
     }
-    reason = "unexpected"
-    action = guidance.get(
-        stage, "See docs/history.md. Report the command, stage, reason and session."
+    reason, action = guidance.get(
+        stage, ("unexpected", "Report the command, stage, reason and session. See docs/history.md.")
     )
     if type(exc) is ValueError and len(exc.args) == 1 and type(exc.args[0]) is str:
         reason, action = CHECKS.get(exc.args[0], (reason, action))
-    counts = activity.counts() if activity else ""
-    return f"stage={stage} reason={reason} {counts} {action}"
+    counts = (
+        f" {activity.counts()}" if activity and (stage != "setup" or activity.recovered) else ""
+    )
+    return f"{action} stage={stage} reason={reason}{counts}"
 
 
 def suffix():
