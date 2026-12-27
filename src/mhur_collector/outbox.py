@@ -18,7 +18,8 @@ from mhur_collector.framing import require
 def warn(detail, message):
     if watchlog.active:
         watchlog.debug(detail)
-        watchlog.show(message, "WARNING")
+    if watchlog.current.get() or watchlog.active:
+        watchlog.show(message if watchlog.active else detail, "WARNING")
     else:
         print(detail, file=sys.stderr, flush=True)
 
@@ -167,6 +168,9 @@ class Queue:
                 active = transition(path, ".processing")
                 try:
                     saved = history.save(self.db, profile, data, source, parser)
+                    activity = watchlog.current.get()
+                    if activity and activity.stage == "recovery":
+                        activity.recovered += 1
                 except Exception as exc:
                     watchlog.debug(f"save failed: {watchlog.category(exc)}")
                     failed = True

@@ -21,11 +21,12 @@ class Activity:
     parsed: int = 0
     committed: int = 0
     partial: bool = False
+    recovered: int = 0
 
     def counts(self):
         return (
             f"frames={self.frames} retained={self.retained} "
-            f"parsed={self.parsed} committed={self.committed}"
+            f"parsed={self.parsed} committed={self.committed} recovered={self.recovered}"
         )
 
 
@@ -34,7 +35,7 @@ current: ContextVar[Activity | None] = ContextVar("activity", default=None)
 
 @contextmanager
 def invocation(command):
-    activity = Activity(command)
+    activity = Activity(command, stage="setup" if command == "start" else command)
     token = current.set(activity)
     try:
         yield activity
@@ -77,7 +78,8 @@ def suffix():
 def show(message, level="INFO"):
     activity = current.get()
     output = sys.stderr if activity and activity.command != "start" else sys.stdout
-    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {level} {message}{suffix()}"
+    command = f"command={activity.command} " if activity and activity.command != "start" else ""
+    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {level} {command}{message}{suffix()}"
     try:
         print(line, flush=True, file=output)
     except OSError, ValueError:

@@ -83,7 +83,9 @@ def observations(root, owner, profile):
 
 
 def apply(root, queue, profile):
-    from mhur_collector import history
+    from mhur_collector import history, watchlog
+
+    activity = watchlog.current.get()
 
     results = []
     for record in observations(root, queue.owner, profile):
@@ -114,7 +116,13 @@ def apply(root, queue, profile):
             match, issues = None, [reason]
         item = dict(status="abstained", issues=issues)
         if match:
+            if activity:
+                activity.parsed += 1
+                activity.stage = "persistence"
             game = history.save(queue.db, profile, match, "watch")
+            if activity:
+                activity.committed += 1
+                activity.stage = "processing"
             item.update(status="completed", id=game, values=match["values"], cards=match["cards"])
         results.append(item)
     return dict(results=results, parser=2)

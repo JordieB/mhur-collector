@@ -90,6 +90,8 @@ def query(path, args):
 
 
 def operate(args, lock, doctor):
+    activity = watchlog.current.get()
+    assert activity is not None
     if not re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile):
         raise ReadError(
             "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens."
@@ -130,6 +132,7 @@ def operate(args, lock, doctor):
         if exists:
             outbox.ordinary(cache, True)
         if not exists or not any(cache.iterdir()):
+            watchlog.show("No temporary results. cleared=0")
             print(json.dumps(dict(cleared=0)))
             return 0
         outbox.ordinary(home, True)
@@ -144,6 +147,7 @@ def operate(args, lock, doctor):
             marker = home / "queue.id"
             require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
             count = recheck.clear(cache, marker.read_bytes(), args.profile)
+            watchlog.show(f"Temporary results removed. cleared={count}")
             print(json.dumps(dict(cleared=count)))
             return 0
         db = stack.enter_context(closing(sqlite3.connect(path, timeout=10)))
@@ -155,8 +159,15 @@ def operate(args, lock, doctor):
         if args.command == "reparse":
             from mhur_collector import recheck
 
+            activity.stage = "recovery"
             queue.retry(args.profile)
-            print(json.dumps(recheck.apply(cache, queue, args.profile), allow_nan=False))
+            activity.stage = "processing"
+            replay = recheck.apply(cache, queue, args.profile)
+            results = replay["results"]
+            assert isinstance(results, list)
+            total = len(results)
+            watchlog.show(f"Reparse finished. observations={total} {activity.counts()}")
+            print(json.dumps(replay, allow_nan=False))
             return 0
         session = (
             diagnostics.session(home, cache, queue.owner, args.profile)
@@ -165,7 +176,11 @@ def operate(args, lock, doctor):
         )
         with session as recorder:
             watchlog.show("Checking your setup. Press Ctrl+C to stop.")
+            activity.stage = "recovery"
             queue.retry(args.profile)
+            if activity.recovered:
+                watchlog.show(f"Pending writes applied. recovered={activity.recovered}")
+            activity.stage = "setup"
             queue.check_space()
             if not doctor():
                 if recorder:
@@ -187,7 +202,6 @@ def execute(args, lock, doctor):
 
 
 def dispatch(args, lock, doctor):
-    import sys
 
     try:
         return operate(args, lock, doctor)
@@ -217,18 +231,13 @@ def dispatch(args, lock, doctor):
                 message = "Check --local. Use an absolute local folder outside Git and the archive."
             else:
                 raise
-            print(message, file=sys.stderr)
+            watchlog.show(message, "ERROR")
             return 3
         if args.command == "start":
             watchlog.show(f"Tracking stopped. {watchlog.failure(exc)}", "ERROR")
             return 3
-        if not isinstance(exc, (ValueError, OSError, sqlite3.Error)):
-            raise
-        print(
-            "Operation paused; possible gap.",
-            type(exc).__name__,
-            "Check profile conflicts, pending limits (reserve 1024 bytes), and free local space.",
-            "Use reparse with the original profile after repairs.",
-            file=sys.stderr,
+        watchlog.show(
+            f"{watchlog.failure(exc)} Check local ownership and the original profile.",
+            "ERROR",
         )
         return 3
