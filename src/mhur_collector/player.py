@@ -78,9 +78,7 @@ def operate(args, lock, doctor):
     activity = watchlog.current.get()
     assert activity is not None
     if not re.fullmatch("[a-zA-Z0-9_-]{1,32}", args.profile):
-        raise ReadError(
-            "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens."
-        )
+        raise ValueError("invalid profile")
     home, cache = storage.locations(args.local)
     for folder in (home, cache):
         require(
@@ -94,12 +92,7 @@ def operate(args, lock, doctor):
             raise ReadError(
                 "Check the UTC window. Start must precede end, within 1970 to April 2262."
             )
-        try:
-            outbox.validate_reader(path)
-        except ValueError:
-            raise ReadError(
-                "Unsafe storage. Check for links or shared files and use a private folder outside Git."
-            ) from None
+        outbox.validate_reader(path)
         result = query(path, args)
         if args.text:
             readout.display(result, args)
@@ -199,25 +192,8 @@ def dispatch(args, lock, doctor):
         watchlog.show(f"Tracking stopped. {watchlog.outcome()}")
         return 0
     except Exception as exc:
-        if args.command in ("history", "detail"):
-            if isinstance(exc, ReadError):
-                message = str(exc)
-            elif isinstance(exc, FileNotFoundError):
-                message = "Database not found. Use the same account and storage location as start."
-            elif isinstance(exc, PermissionError):
-                message = (
-                    "Access denied. Use the same account and permission level as start. "
-                    "Only if you ran start as administrator, use a trusted administrator terminal."
-                )
-            elif isinstance(exc, sqlite3.Error):
-                code = getattr(exc, "sqlite_errorcode", 0)
-                if code & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                    message = "SQLite database busy. Wait for the current transaction to finish."
-                else:
-                    message = "SQLite database unreadable. Check access and collector version."
-            else:
-                message = watchlog.failure(exc)
-            watchlog.show(message, "ERROR")
+        if isinstance(exc, ReadError):
+            watchlog.show(f"{exc} stage=read reason=selection", "ERROR")
             return 3
         if args.command == "start":
             activity = watchlog.current.get()
