@@ -143,3 +143,23 @@ def test_interrupt_after_prediction_publish(tmp_path, monkeypatch):
         assert result["status"] == "completed"
     assert all(path.read_bytes() == blob for path, blob in before.items())
     assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+def test_repeated_seals_report_one_observation(tmp_path, monkeypatch):
+    from test_player import invoke
+
+    record, _ = observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    home = tmp_path / "mhur-history"
+    now = diagnostics.time.time()
+    monkeypatch.setattr(diagnostics.time, "time", lambda: now + 2)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        cache = diagnostics.Cache(root, outbox.Queue(home, db).owner)
+        cache.save(record)
+        cache.save(dict(record, prediction={"status": "pending"}))
+    originals = {path: path.read_bytes() for path in root.glob("*-*.json")}
+    assert len(originals) == 3
+    for _ in range(2):
+        (only,) = invoke(tmp_path, "reparse")["results"]
+        assert only["status"] == "completed"
+        assert all(path.read_bytes() == blob for path, blob in originals.items())

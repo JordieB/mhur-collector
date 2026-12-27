@@ -87,3 +87,33 @@ def test_read_while_recording(tmp_path, scoped, options):
         state = json.loads((cache / "health.json").read_bytes())
         assert state["committed"] == 1 and state["state"] == "stopped"
         assert list(cache.glob("*-*.json"))
+
+
+def test_stop_in_parser_preserves_input(tmp_path, scoped, monkeypatch):
+    from mhur_collector import occurrence
+
+    feeds = scoped([*packets(), *packets(sequence=4)])
+    with monkeypatch.context() as interrupt:
+        parser = Mock(side_effect=KeyboardInterrupt)
+        interrupt.setattr(occurrence, "completion", parser)
+        assert start(tmp_path, "--diagnostics") == 0
+    parser.assert_called_once()
+    assert len(feeds) == 1 and feeds[0].pipe.closed
+    assert not invoke(tmp_path, "history")["history"]
+    (path,) = (tmp_path / "mhur-diagnostics").glob("*-*.json")
+    before = path.read_bytes()
+    assert json.loads(before)["prediction"] == {"status": "pending"}
+    for _ in range(2):
+        (result,) = invoke(tmp_path, "reparse")["results"]
+        assert result["status"] == "completed"
+        assert path.read_bytes() == before
+    assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+@pytest.mark.parametrize("payloads", [[b"unrelated"], packets()[:1], [b"malformed"]])
+def test_stop_without_match(tmp_path, scoped, payloads):
+    feeds = scoped(payloads)
+    assert start(tmp_path) == 0
+    assert feeds[0].pipe.closed
+    assert invoke(tmp_path, "history")["history"] == []
+    assert not (tmp_path / "mhur-diagnostics").exists()
