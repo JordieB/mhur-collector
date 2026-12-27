@@ -70,21 +70,15 @@ def clear(root, owner, profile):
 
 
 def observations(root, owner, profile):
-    # Once both copies are sealed, only the prediction differs. Compare every
-    # other field, including fragment proof and timing, without changing files.
+    # A retry can seal the same observation with a different prediction or timestamp.
+    # Keep every difference in the input, including fragment timing and proof.
     from mhur_collector.retention import encoded
 
-    pending = []
-    published = set()
+    seen = set()
     for _, _, _, record in selected(root, owner, profile):
         proof = encoded({k: v for k, v in record.items() if k != "prediction"})
-        if record.get("prediction") == {"status": "pending"}:
-            pending.append((proof, record))
-        else:
-            published.add(proof)
-            yield record
-    for proof, record in pending:
-        if proof not in published:
+        if proof not in seen:
+            seen.add(proof)
             yield record
 
 
