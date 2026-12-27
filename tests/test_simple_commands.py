@@ -77,6 +77,7 @@ def test_setup_storage_failures(tmp_path, reason, monkeypatch):
     response = installed(tmp_path, "start", "--profile", "private_alias")
     assert response.returncode == 3
     assert f"reason={reason}" in response.stdout
+    assert "Cannot start" in response.stdout and "frames=0" not in response.stdout
     for text in ("private_alias", str(tmp_path), "Traceback", "ValueError"):
         assert text not in response.stdout + response.stderr
     assert "session=" in response.stdout
@@ -112,3 +113,38 @@ def test_argument_classification(tmp_path, args, reason):
     assert result.returncode == 2
     assert "hidden-example" not in result.stderr
     assert f"reason={reason}" in result.stderr and "session=" in result.stderr
+
+
+def test_bare_start_checks_dependencies(tmp_path, monkeypatch, capsys):
+    from mhur_collector import mhur
+
+    monkeypatch.setattr(mhur, "Path", lambda _: tmp_path / "missing")
+    exe = tmp_path / "hidden_diagnostic"
+    monkeypatch.setattr(mhur.capture.d, "EXE", exe)
+    monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
+    for index, reason in enumerate(("runtime", "recorder-missing", "recorder-version", "library")):
+        if index == 1:
+            monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: True)
+        if index == 2:
+            exe.write_bytes(b"synthetic")
+        if index == 3:
+            monkeypatch.setattr(mhur.capture.d, "PIN", mhur.capture.o.sha(exe))
+        assert mhur.main(["start"]) == 3
+        console = capsys.readouterr().out
+        assert f"reason={reason}" in console and "session=" in console
+        assert "README" in console and "hidden_diagnostic" not in console
+
+
+def test_private_usage_and_fallback(tmp_path, capsys, monkeypatch):
+    from mhur_collector import mhur, player
+
+    def unexpected(*args):
+        raise RuntimeError("hidden_example")
+
+    monkeypatch.setattr(player, "operate", unexpected)
+    for command in ("start", "history", "reparse", "clear-cache"):
+        assert mhur.main([command]) == 3
+        result = capsys.readouterr()
+        message = result.out + result.err
+        assert "reason=unexpected" in message and "Report" in message and "session=" in message
+        assert "hidden_example" not in message and "Traceback" not in message
