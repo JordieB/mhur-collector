@@ -76,13 +76,11 @@ class Stream:
             issues = [] if recorder else None
             retained = None
             sequence = parts[0][2]
-            stream = sha256(
-                repr((socket_identity(flow), channel, sequence)).encode()
-            ).hexdigest()
+            stream = sha256(repr((socket_identity(flow), channel, sequence)).encode()).hexdigest()
             if recorder and next(parser.pairs(parts, x, n), None):
                 retained = recorder.retain(flow, channel, parts, x, n, stream)
             match = completion(parts, x, n, self.note, issues)
-            if retained:
+            if recorder and retained:
                 recorder.annotate(retained, match, issues)
             if match:
                 matches.append(dict(match, stream=stream, at=ns))
