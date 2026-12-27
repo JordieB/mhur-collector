@@ -315,3 +315,37 @@ def test_storage_alias_override(tmp_path, monkeypatch):
     monkeypatch.delenv("MHUR_LEGACY_PARENT")
     absent = installed(tmp_path, "history", "--profile", "p")
     assert absent.returncode == 3 and "reason=no-history" in absent.stderr
+
+
+@pytest.mark.parametrize(
+    "problem, code",
+    [
+        (FileNotFoundError("hidden-example"), "recording-missing"),
+        (PermissionError("hidden-example"), "recording-denied"),
+        (ValueError("ownership backlog"), "recording-backlog"),
+    ],
+)
+def test_recording_repair(monkeypatch, problem, code, capsys):
+    from mhur_collector import mhur, watch
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "snapshot", lambda _: ({}, {1: 1}))
+    monkeypatch.setattr(watch, "Feed", Mock(side_effect=problem))
+    assert mhur.main(["start"]) == 3
+    text = capsys.readouterr().out
+    assert f"reason={code}" in text and "stage=recording" in text
+    assert "hidden-example" not in text and "saved or updated" not in text
+
+
+def test_message_for_idle_game(monkeypatch, capsys):
+    from mhur_collector import watch
+
+    def unavailable(meta):
+        raise PermissionError("hidden-example")
+
+    monkeypatch.setattr(watch, "snapshot", unavailable)
+    watch.follow("private_", object(), lambda _: False)
+    text = capsys.readouterr().out
+    assert "stage=recording" in text and "reason=game-access" in text
+    assert "hidden-example" not in text and "private_" not in text
