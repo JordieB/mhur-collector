@@ -20,7 +20,9 @@ mhur-collector --help
 
 ## Track and review matches
 
-Choose a private alias like `p1` for one account. Start only with permission to observe the local game's owned UDP traffic. The collector checks setup and tracks in the foreground. Press Ctrl+C and wait for shutdown.
+Choose a private alias like `p1` for one account. Start only with permission to observe the local game's owned UDP traffic. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.
+
+Press Ctrl+C in the same terminal and wait for tracking and processing to stop. Shutdown closes the feed. No worker runs after exit.
 
 ```powershell
 mhur-collector start --profile p1 --accept-owned-udp
@@ -32,7 +34,7 @@ Replace `1` with an ID from history. To retain private result inputs for recover
 
 ## Recover results
 
-Stop tracking first. Run `reparse` with the same alias to retry pending writes and decode available temporary results. Check history before removing that profile's temporary inputs.
+For interrupted work, stop tracking first. Run `reparse` with the same alias to retry pending writes and decode available temporary results. Check history before removing that profile's temporary inputs.
 
 ```powershell
 mhur-collector reparse --profile p1
@@ -43,7 +45,7 @@ Windows stores results in `%LOCALAPPDATA%\MHURCollector\data` and temporary inpu
 
 ## Development
 
-The offline suite uses synthetic inputs. It cannot establish live game accuracy or adapter operation.
+See the [automated checks](docs/testing.md) for synthetic coverage and the limits of offline verification.
 
 ```powershell
 hatch run test

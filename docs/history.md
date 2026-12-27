@@ -22,11 +22,19 @@ mhur-collector start --profile p1 --accept-owned-udp
 
 ```
 
-“Waiting” appears once while the watcher looks for your game and checks that only the game owns the connection. “Tracking started” or “Tracking resumed” means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. A saved result can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
+“Waiting” appears once while the watcher looks for your game and checks that only the game owns the connection. “Tracking started” or “Tracking resumed” means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. Each supported result is saved automatically during tracking. A repeated observation can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
 
 For troubleshooting, look in the local history folder at `watch-debug.log`. The watcher starts a fresh log after taking the writer lock and starts over at 1 MiB. The latest entries stay on disk after shutdown. They include local times, setup checks, connection changes and error categories. They omit names, IDs, paths, addresses, scores and packet data. Keep the file private. Tracking can continue if the log is unavailable.
 
 The adapter uses the pinned executable and a host and port filter. Only inbound frames between agreeing ownership samples enter the decoder. It reassembles across contiguous in-memory batches. The native pipe rotates after 1,199 seconds or 256,000,000 bytes, whichever comes first. Each relaunch introduces a gap. The pipe reader buffers at most four million frame bytes at a time. Lost, interrupted and unverified traffic can leave missing results.
+
+### Read session messages
+
+The console and private log share a fresh random session code and local timestamps. Use the code to follow an invocation. Recording counts verified inbound frames. Processing counts matches the decoder could interpret. Persistence counts successful save or update operations. Repeated observations can change the same match. Check `history` for distinct matches.
+
+The final totals show observed frames, retained inputs, parsed observations, committed submissions and recovered pending writes. With diagnostics off the retained count stays zero. An empty feed and an incomplete match can both leave history empty. Ctrl+C closes the feed without starting a new decode. Incomplete fragments in memory disappear. Sealed candidates remain available for recovery within their retention window.
+
+If processing fails, check decoder compatibility. If persistence fails, check free disk space and permissions. Then run `reparse` with the same profile. The recovery and cleanup summaries go to standard error so standard output stays usable as JSON. Keep result output private.
 
 ## Review results
 
