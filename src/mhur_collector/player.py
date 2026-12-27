@@ -5,7 +5,6 @@ from pathlib import Path
 import json
 import re
 import time
-from mhur_collector import imports
 from mhur_collector import outbox
 from mhur_collector import storage
 from mhur_collector import watch
@@ -20,16 +19,15 @@ from mhur_collector.framing import require
 
 
 def register(sub):
-    for action in (
-        "watch",
-        "import-history",
-        "retry",
-        "reprocess-diagnostics",
-        "summary",
-        "history",
-        "detail",
-    ):
-        cmd = sub.add_parser(action, allow_abbrev=False)
+    commands = {
+        "start": "Track owned game traffic until Ctrl+C.",
+        "history": "List saved matches.",
+        "detail": "Read one match by ID.",
+        "reparse": "Retry pending writes and parse retained results.",
+        "clear-cache": "Remove this profile's temporary results.",
+    }
+    for action, description in commands.items():
+        cmd = sub.add_parser(action, allow_abbrev=False, help=description)
         cmd.add_argument(
             "--profile", required=True, help="local alias, 1..32 plain letters, digits, - or _"
         )
@@ -38,11 +36,11 @@ def register(sub):
             type=Path,
             help="private parent of mhur-history",
         )
-        cmd.set_defaults(player=True)
-        if action in ("watch", "import-history", "retry", "reprocess-diagnostics"):
+        cmd.set_defaults(pending_bytes=1048576, pending_seconds=86400)
+        if action in ("start", "reparse"):
             cmd.add_argument("--pending-bytes", type=int, default=1048576)
             cmd.add_argument("--pending-seconds", type=int, default=86400)
-        else:
+        elif action in ("history", "detail"):
             cmd.add_argument("--from-ns", "--from-utc", type=readout.bound, default=0)
             cmd.add_argument("--text", action="store_true")
             cmd.add_argument("--until-ns", "--until-utc", type=readout.bound, default=2**63 - 1)
@@ -50,17 +48,13 @@ def register(sub):
             cmd.add_argument("--category", choices=history.CATEGORIES)
         if action == "detail":
             cmd.add_argument("id", type=int)
-        if action == "watch":
+        if action == "start":
             cmd.add_argument("--accept-owned-udp", required=True, action="store_true")
             cmd.add_argument(
                 "--diagnostics",
                 action="store_true",
                 help="temporarily retain private result bodies",
             )
-        if action == "import-history":
-            cmd.add_argument("source", type=Path)
-            cmd.add_argument("--ownership", type=Path, required=True)
-            cmd.add_argument("--closed", action="store_true", required=True)
 
 
 class ReadError(ValueError):
@@ -84,8 +78,6 @@ def query(path, args):
         if len(rows) != 1:
             raise ReadError("Match not found. Check the ID, profile and UTC window in history.")
         return rows[0]
-    if args.command == "summary":
-        del result["history"]
     result.update(
         profile=args.profile,
         phase=args.phase,
@@ -109,7 +101,7 @@ def operate(args, lock, doctor):
     require("mhur-local-archive" not in {name.lower() for name in home.parts}, "archive protected")
     require(not home.is_relative_to(cache) and not cache.is_relative_to(home), "separate storage")
     path = home / "history.sqlite"
-    if args.command in ("history", "detail", "summary"):
+    if args.command in ("history", "detail"):
         if not 0 <= args.from_ns < args.until_ns <= 2**63 - 1:
             raise ReadError(
                 "Check the UTC window. Start must precede end, within 1970 to April 2262."
@@ -147,18 +139,18 @@ def operate(args, lock, doctor):
             print(json.dumps(dict(cleared=count)))
             return 0
         db = stack.enter_context(closing(sqlite3.connect(path, timeout=10)))
-        if args.command == "watch" and args.diagnostics:
+        if args.command == "start" and args.diagnostics:
             diagnostics.preserve(home, db)
             watchlog.show("Backup verified. Private result diagnostics enabled.")
         migrations.upgrade(db)
         queue = outbox.Queue(home, db, args.pending_bytes, args.pending_seconds)
-        if args.command == "reprocess-diagnostics":
+        if args.command == "reparse":
             from mhur_collector import recheck
 
             queue.retry(args.profile)
             print(json.dumps(recheck.apply(cache, queue, args.profile), allow_nan=False))
             return 0
-        watching = args.command == "watch"
+        watching = args.command == "start"
         session = watchlog.session(home) if watching else nullcontext()
         if watching and args.diagnostics:
             session = diagnostics.session(home, cache, queue.owner, args.profile)
@@ -167,24 +159,19 @@ def operate(args, lock, doctor):
                 watchlog.show("Checking your setup. Press Ctrl+C to stop.")
 
             queue.retry(args.profile)
-            if args.command != "retry":
-                queue.check_space()
-            if args.command == "watch":
+            queue.check_space()
+            if watching:
                 if not doctor():
                     if recorder:
                         recorder.failed = True
                     watchlog.show(
-                        "Setup needs attention. See README setup steps and run the doctor check.",
+                        "Setup needs attention. See README setup steps and check the private log.",
                         "ERROR",
                     )
                     return 3
                 watchlog.debug("Startup checks passed")
                 watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
                 watchlog.show("Tracking stopped.")
-            elif args.command == "import-history":
-                print(json.dumps(imports.replay(args.source, args.ownership, args.profile, queue)))
-            else:
-                print("Pending results recovered.")
     return 0
 
 
@@ -194,20 +181,20 @@ def execute(args, lock, doctor):
     try:
         return operate(args, lock, doctor)
     except KeyboardInterrupt:
-        if args.command != "watch":
+        if args.command != "start":
             raise
         watchlog.show("Tracking stopped. An unfinished match may be missed.")
         return 0
     except Exception as exc:
-        if args.command in ("history", "detail", "summary"):
+        if args.command in ("history", "detail"):
             if isinstance(exc, ReadError):
                 message = str(exc)
             elif isinstance(exc, FileNotFoundError):
-                message = "Database not found. Use the same account and --local parent as watch."
+                message = "Database not found. Use the same account and --local parent as start."
             elif isinstance(exc, PermissionError):
                 message = (
-                    "Access denied. Use the same account and permission level as watch. "
-                    "Only if you ran watch as administrator, use a trusted administrator terminal."
+                    "Access denied. Use the same account and permission level as start. "
+                    "Only if you ran start as administrator, use a trusted administrator terminal."
                 )
             elif isinstance(exc, sqlite3.Error):
                 code = getattr(exc, "sqlite_errorcode", 0)
@@ -221,7 +208,7 @@ def execute(args, lock, doctor):
                 raise
             print(message, file=sys.stderr)
             return 3
-        if args.command == "watch":
+        if args.command == "start":
             watchlog.show(
                 "Tracking stopped. Check free space, your profile and game setup, then try again.",
                 "ERROR",
@@ -233,7 +220,7 @@ def execute(args, lock, doctor):
             "Operation paused; possible gap.",
             type(exc).__name__,
             "Check profile conflicts, pending limits (reserve 1024 bytes), and free local space.",
-            "Use retry with the original profile after repairs.",
+            "Use reparse with the original profile after repairs.",
             file=sys.stderr,
         )
         return 3
