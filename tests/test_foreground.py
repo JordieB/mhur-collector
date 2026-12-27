@@ -74,8 +74,12 @@ def test_read_while_recording(tmp_path, scoped, options):
         assert invoke(tmp_path, "detail", str(match["id"])) == match
         assert match["cards"]["kos"] == ["own", 4]
         if options:
-            clear = installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(tmp_path))
-            assert clear.returncode == 3
+            for command in ("clear-cache", "reparse"):
+                blocked = installed(tmp_path, command, "--profile", "p", "--local", str(tmp_path))
+                assert blocked.returncode == 3
+                assert "writer lock" in blocked.stderr and "Ctrl+C" in blocked.stderr
+                assert "session=" in blocked.stderr and str(tmp_path) not in blocked.stderr
+                assert not blocked.stdout
 
     reads = Mock(side_effect=inspect)
     feeds = scoped(packets(), reads)
