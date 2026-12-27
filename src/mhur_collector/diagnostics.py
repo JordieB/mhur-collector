@@ -100,7 +100,9 @@ class Cache:
             size = ordinary(path).st_size
             if path.name.startswith("result-") and path.suffix == ".part":
                 require(size <= LIMIT, "oversize temporary result")
-                _, stamp, checksum, tag = path.stem.split("-")
+                fields = path.stem.split("-")
+                require(len(fields) == 4, "unexpected evidence")
+                _, stamp, checksum, tag = fields
                 require(
                     re.fullmatch(r"[0-9]{1,12}-[0-9a-f]{64}", stamp + "-" + checksum)
                     and self.tag(stamp, checksum.encode()) == tag,
