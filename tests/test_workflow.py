@@ -118,3 +118,54 @@ def test_platforms(tmp_path, monkeypatch):
             tmp_path / data / "MHURCollector",
             tmp_path / cache / "MHURCollector",
         )
+
+
+def test_clear_without_installation(tmp_path):
+    root = tmp_path / "absent"
+    result = installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(root))
+    assert result.returncode == 0
+    assert not root.exists()
+
+
+def test_protected_copies_and_links(tmp_path):
+    observe(tmp_path)
+    home = tmp_path / "mhur-history"
+    cache = tmp_path / "mhur-diagnostics"
+    pending = home / "pending" / "uncommitted"
+    backup = home / "before-copy" / "history.sqlite"
+    backup.parent.mkdir()
+    (home / "writer.lock").touch()
+    pending.write_bytes(b"synthetic pending")
+    backup.write_bytes(b"synthetic backup")
+    snapshot = {f: f.read_bytes() for f in home.rglob("*") if f.is_file()}
+    args = ["clear-cache", "--local", str(tmp_path), "--profile", "p"]
+    (record,) = cache.glob("*-*.json")
+    alias = cache / "shared"
+    alias.hardlink_to(record)
+    assert installed(tmp_path, *args).returncode == 3
+    assert record.exists() and alias.exists()
+    alias.unlink()
+    alternate = tmp_path / "private"
+    cache.rename(alternate)
+    try:
+        cache.symlink_to(alternate, target_is_directory=True)
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:
+            raise
+    else:
+        assert installed(tmp_path, *args).returncode == 3
+        cache.unlink()
+    alternate.rename(cache)
+    assert installed(tmp_path, *args).returncode == 0
+    assert not record.exists()
+    assert snapshot == {f: f.read_bytes() for f in home.rglob("*") if f.is_file()}
+
+
+def test_overlapping_roots(tmp_path, monkeypatch):
+    from mhur_collector import cli
+
+    from mhur_collector import storage
+
+    monkeypatch.setattr(storage, "locations", lambda _: (tmp_path, tmp_path))
+    assert cli.run(["reparse", "--profile", "p"]) == 3
+    assert not list(tmp_path.iterdir())

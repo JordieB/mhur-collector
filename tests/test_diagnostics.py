@@ -103,6 +103,7 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         watch, "snapshot", lambda meta: (dict(pid=1, started=1, ip="192.0.2.1"), {12345: 1})
     )
+    save = history.save
     monkeypatch.setattr(history, "save", fail)
     assert (
         launch.run(
@@ -142,6 +143,30 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
             )
         assert "192.0.2.1" not in str(record)
     assert len(list((home / "pending").glob("*.failed"))) == 1
+
+    # Resume with the same synthetic inputs. Interrupt after the second scope proof.
+    from test_player import invoke
+
+    monkeypatch.setattr(history, "save", save)
+    stamps = iter(owned.Scope.read(side).times)
+
+    def interrupt():
+        try:
+            return next(stamps)
+        except StopIteration:
+            raise KeyboardInterrupt from None
+
+    monkeypatch.setattr(watch, "time_ns", interrupt)
+    args = ["--profile", "p", "--local", str(tmp_path)]
+    assert launch.run(["start", *args, "--accept-owned-udp", "--diagnostics"]) == 0
+    assert "Tracking stopped" in capsys.readouterr().out
+    assert not list((home / "pending").iterdir())
+    assert len(invoke(tmp_path, "history")["history"]) == 1
+    detail = invoke(tmp_path, "detail", "1")
+    assert invoke(tmp_path, "reparse")["results"]
+    assert launch.run(["clear-cache", *args]) == 0
+    assert not list(root.glob("*-*.json"))
+    assert invoke(tmp_path, "detail", "1") == detail
 
 
 def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
