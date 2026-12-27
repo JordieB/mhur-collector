@@ -4,7 +4,7 @@ import json
 import struct
 
 from mhur_collector import demo
-from mhur_collector import cli as launch
+from mhur_collector.match_export import replay
 from mhur_collector import retention
 from test_synthetic_result import body, envelope
 
@@ -44,8 +44,7 @@ def test_positive_cli(tmp_path, monkeypatch):
         for i in (0, 5)
     ]
     side.write_text("".join(json.dumps(row) + "\n" for row in rows))
-    args = ["replay", str(raw), "--closed", "--recover"]
-    assert launch.run(args) == 0
+    assert replay(raw, side, True) == 0
     archive = retention.ROOT
     exports = list((archive / "exports").glob("*.json"))
     assert len(exports) == 1
@@ -53,4 +52,4 @@ def test_positive_cli(tmp_path, monkeypatch):
     fields = {field["name"]: field["value"] for field in result["fields"]}
     assert fields["damage"] == 123 and fields["KOs"] == 4
     (journal,) = (archive / "recovery").iterdir()
-    assert launch.run(["replay", str(journal), "--ownership", str(side), "--closed"]) == 0
+    assert replay(journal, side, False) == 0

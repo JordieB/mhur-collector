@@ -27,7 +27,9 @@ def packet():
     )
 
 
-def run(cli):
+def run():
+    from mhur_collector.match_export import replay
+
     with tempfile.TemporaryDirectory() as directory:
         raw = Path(directory) / "synthetic.pcapng"
         raw.write_bytes(packet())
@@ -44,4 +46,4 @@ def run(cli):
         log = raw.with_name("ownership.jsonl")
         log.write_bytes(b"".join((json.dumps(row) + "\n").encode() for row in samples))
         print("Synthetic test. No match result. Expected exit 2.")
-        return cli(["replay", str(raw), "--closed", "--recover"])
+        return replay(raw, log, True)

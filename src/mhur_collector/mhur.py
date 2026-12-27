@@ -1,4 +1,4 @@
-"""Collect one local match or export saved personal results offline."""
+"""Track and review local match results."""
 
 import argparse
 import re
@@ -65,73 +65,12 @@ def export(args):
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(prog="mhur-collector", description=__doc__, allow_abbrev=False)
-    sub = cli.add_subparsers(dest="command", required=True)
-    sub.add_parser("demo", help="Run a temporary synthetic offline example.")
-    capture_parser = sub.add_parser(
-        "capture", allow_abbrev=False, help="Record scoped game traffic."
-    )
-    capture_parser.add_argument("--authorized-game-session", action="store_true", required=True)
-    sub.add_parser("doctor", help="Check installed files offline. No game or device access.")
-    sub.add_parser("stop", help="Confirm match ended, stop and export.").add_argument("session")
-    replay = sub.add_parser("replay", allow_abbrev=False, help="Export a closed local recording.")
-    replay.add_argument("source", type=Path, help="Device PCAPNG or scoped journal directory.")
-    replay.add_argument(
-        "--ownership",
-        type=Path,
-        help="Matching ownership log. Defaults to adjacent ownership.jsonl.",
-    )
-    replay.add_argument(
-        "--closed",
-        action="store_true",
-        required=True,
-        help="Confirm capture ended and inputs belong to this same trusted session.",
-    )
-    replay.add_argument(
-        "--recover", action="store_true", help="Build a separate journal from raw and compare."
-    )
     from mhur_collector import player
 
+    cli = argparse.ArgumentParser(prog="mhur-collector", description=__doc__, allow_abbrev=False)
+    sub = cli.add_subparsers(dest="command", required=True)
     player.register(sub)
-    args = cli.parse_args(argv)
-    try:
-        if args.command == "demo":
-            import tempfile
-            from . import demo
-
-            with tempfile.TemporaryDirectory() as directory:
-                previous = r.ROOT
-                try:
-                    r.ROOT = Path(directory)
-                    return demo.run(main)
-                finally:
-                    r.ROOT = previous
-        if args.command == "capture":
-            from . import durable_capture
-
-            durable_capture.run()
-            return 0
-        if getattr(args, "player", False):
-            return player.execute(args, operation_lock, doctor)
-        if args.command == "doctor":
-            return 0 if doctor() else 3
-        if args.command == "stop":
-            return stop(args.session)
-
-        r.ROOT.mkdir(parents=True, exist_ok=True)
-        with (r.ROOT / ".operation").open("a+b") as lock:
-            lock.seek(0)
-            operation_lock(lock)
-            return export(args)
-    except Exception as exc:
-        print(
-            "Operation failed.",
-            type(exc).__name__,
-            "Check active session, inputs and storage.",
-            "Keep the originals for offline recovery.",
-            file=sys.stderr,
-        )
-        return 3
+    return player.execute(cli.parse_args(argv), operation_lock, doctor)
 
 
 if __name__ == "__main__":
