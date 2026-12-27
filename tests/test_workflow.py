@@ -6,8 +6,8 @@ import sys
 from test_recheck import observe
 
 
-def isolated(root):
-    return dict(
+def isolated(root, legacy=None):
+    env = dict(
         os.environ,
         HOME=str(root),
         LOCALAPPDATA=str(root),
@@ -16,8 +16,13 @@ def isolated(root):
         XDG_CACHE_HOME=str(root / "cache"),
     )
 
+    env.pop("MHUR_LEGACY_PARENT", None)
+    if legacy is not None:
+        env["MHUR_LEGACY_PARENT"] = str(legacy)
+    return env
 
-def installed(root, *args, parent=None):
+
+def installed(root, *args, parent=None, legacy=None):
     binary = Path(sys.executable).with_name(
         "mhur-collector.exe" if os.name == "nt" else "mhur-collector"
     )
@@ -27,7 +32,7 @@ def installed(root, *args, parent=None):
         capture_output=True,
         text=True,
         timeout=10,
-        env=isolated(parent or root),
+        env=isolated(parent or root, legacy),
     )
 
 

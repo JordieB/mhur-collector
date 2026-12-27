@@ -296,23 +296,21 @@ def test_recovery_messages(tmp_path, monkeypatch, capsys, command, exception, co
     assert "hidden-example" not in line and "Traceback" not in line
 
 
-def test_storage_alias_override(tmp_path, monkeypatch):
+def test_storage_alias_override(tmp_path):
     from test_recheck import observe
 
     custom = tmp_path / "private"
     custom.mkdir()
     observe(custom)
-    monkeypatch.setenv("MHUR_LEGACY_PARENT", str(custom))
-    result = installed(tmp_path, "reparse", "--profile", "p")
+    result = installed(tmp_path, "reparse", "--profile", "p", legacy=custom)
     assert result.returncode == 0
     assert len(json.loads(result.stdout)["results"]) == 1
     assert not (tmp_path / "mhur-history").exists()
-    missing = installed(tmp_path, "detail", "999", "--profile", "p")
+    missing = installed(tmp_path, "detail", "999", "--profile", "p", legacy=custom)
     assert missing.returncode == 3
     assert (
         "UTC" not in missing.stderr and "history" in missing.stderr and "profile" in missing.stderr
     )
-    monkeypatch.delenv("MHUR_LEGACY_PARENT")
     absent = installed(tmp_path, "history", "--profile", "p")
     assert absent.returncode == 3 and "reason=no-history" in absent.stderr
 
