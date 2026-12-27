@@ -97,6 +97,7 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
     stream = Stream()
     scope = Scope()
     pending = deque()
+    activity = watchlog.current.get()
     while True:
         stamp = time_ns()
         scope.add(
@@ -120,9 +121,17 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
                 continue
             key, inbound, end = info
             if inbound:
+                if activity:
+                    activity.frames += 1
+                    activity.stage = "processing"
+                    if activity.frames == 1:
+                        watchlog.show("Checking scoped input. stage=processing")
                 proof = recorder.frame(scope, ns) if recorder else None
                 for match in stream.push(key, ns, frame[42:end], recorder, proof):
                     emit(match)
+                if activity:
+                    activity.partial = bool(stream.pending)
+                    activity.stage = "recording"
         if feed.finished.is_set():
             return "adapter rotation or interruption"
         del scope.times[:-32]
@@ -141,16 +150,22 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
 
 def follow(profile, queue, wait, recorder=None):
     last_game = None
+    activity = watchlog.current.get()
 
     def emit(match):
         nonlocal last_game
+        if activity:
+            activity.parsed += 1
+            activity.stage = "persistence"
         game = queue.submit(profile, match, "watch")
         if recorder:
             recorder.stats["committed"] += 1
             recorder.update("tracking")
-        watchlog.debug("Result processed")
+        if activity:
+            activity.committed += 1
         if game is None or game != last_game:
-            watchlog.show("Match result saved or updated.")
+            counts = activity.counts() if activity else ""
+            watchlog.show(f"Match result saved or updated. stage=persistence {counts}")
         last_game = game
 
     started = False
@@ -173,12 +188,14 @@ def follow(profile, queue, wait, recorder=None):
                 status = "idle"
                 warned_at = None
         else:
+            if activity:
+                activity.stage = "recording"
             queue.check_space()
             with Feed(meta, ports) as feed:
                 watchlog.debug("Feed opened")
                 if status != "watching":
                     action = "resumed" if started else "started"
-                    watchlog.show(f"Tracking {action}. Press Ctrl+C to stop.")
+                    watchlog.show(f"Tracking {action}. stage=recording Press Ctrl+C to stop.")
                     started = True
                     status = "watching"
                 if recorder:

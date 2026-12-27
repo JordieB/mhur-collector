@@ -42,6 +42,33 @@ def invocation(command):
         current.reset(token)
 
 
+def outcome():
+    activity = current.get()
+    if not activity:
+        return ""
+    if activity.partial or activity.stage in ("processing", "persistence"):
+        result = "partial input"
+    elif activity.parsed:
+        result = "results processed"
+    else:
+        result = "no result"
+    return f"stage={activity.stage} {result} {activity.counts()}"
+
+
+def failure(exc):
+    activity = current.get()
+    stage = activity.stage if activity else "setup"
+    guidance = {
+        "recording": "Check game setup and scoped access.",
+        "processing": "Check parser compatibility. Run reparse for retained inputs.",
+        "persistence": "Check available space and permissions. Run reparse after repairs.",
+        "recovery": "Check pending writes and free space. Run reparse with the same profile.",
+    }
+    action = guidance.get(stage, "Check free space, local access and setup.")
+    counts = activity.counts() if activity else ""
+    return f"stage={stage} {category(exc)} {counts} {action}"
+
+
 def suffix():
     activity = current.get()
     return f" session={activity.session_id}" if activity else ""
@@ -103,10 +130,10 @@ def session(home):
         try:
             yield
         except KeyboardInterrupt:
-            debug("Stopped by player")
+            debug(f"Stopped by player. {outcome()}")
             raise
         except Exception as exc:
-            debug(f"watch failed: {category(exc)}")
+            debug(f"ERROR {failure(exc)}")
             raise
     finally:
         active = False

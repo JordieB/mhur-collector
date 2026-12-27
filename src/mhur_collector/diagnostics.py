@@ -250,6 +250,9 @@ class Recorder:
             )
             return
         self.stats["saved"] += 1
+        activity = watchlog.current.get()
+        if activity:
+            activity.retained += 1
         self.update("tracking")
         return path, record
 

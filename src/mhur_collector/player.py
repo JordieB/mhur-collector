@@ -177,7 +177,7 @@ def operate(args, lock, doctor):
                 return 3
             watchlog.debug("Startup checks passed")
             watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
-            watchlog.show("Tracking stopped.")
+            watchlog.show(f"Tracking stopped. {watchlog.outcome()}")
     return 0
 
 
@@ -194,7 +194,7 @@ def dispatch(args, lock, doctor):
     except KeyboardInterrupt:
         if args.command != "start":
             raise
-        watchlog.show("Tracking stopped. An unfinished match may be missed.")
+        watchlog.show(f"Tracking stopped. {watchlog.outcome()}")
         return 0
     except Exception as exc:
         if args.command in ("history", "detail"):
@@ -220,10 +220,7 @@ def dispatch(args, lock, doctor):
             print(message, file=sys.stderr)
             return 3
         if args.command == "start":
-            watchlog.show(
-                "Tracking stopped. Check free space, your profile and game setup, then try again.",
-                "ERROR",
-            )
+            watchlog.show(f"Tracking stopped. {watchlog.failure(exc)}", "ERROR")
             return 3
         if not isinstance(exc, (ValueError, OSError, sqlite3.Error)):
             raise
