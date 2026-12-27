@@ -42,7 +42,7 @@ def test_snapshot_ignores_writer_files(tmp_path):
     (home / "pending").rmdir()
     path = home / "history.sqlite"
     before = path.read_bytes(), path.stat().st_mtime_ns
-    assert invoke(tmp_path, "summary")["summary"] == expected
+    assert invoke(tmp_path, "history")["summary"] == expected
     assert not (home / "pending").exists()
     (home / "pending").write_bytes(b"private")
     for name in ("queue.id", "writer.lock"):
@@ -52,7 +52,7 @@ def test_snapshot_ignores_writer_files(tmp_path):
         db.execute("begin immediate")
         db.execute("update matches set id = id + 100")
         for extra in ([], ["--from-utc", "2026-01-01T00:00:00Z"]):
-            assert invoke(tmp_path, "summary", *extra)["summary"] == expected
+            assert invoke(tmp_path, "history", *extra)["summary"] == expected
             assert len(invoke(tmp_path, "history", *extra)["history"]) == 4
             assert invoke(tmp_path, "detail", "1", *extra)["id"] == 1
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
@@ -61,17 +61,17 @@ def test_snapshot_ignores_writer_files(tmp_path):
 
 def test_missing_empty_and_invalid(tmp_path):
     home = tmp_path / "mhur-history"
-    for args in (["summary"], ["history", "--text"], ["detail", "1"]):
+    for args in (["history"], ["history", "--text"], ["detail", "1"]):
         message = failure(tmp_path, *args)
         assert "account" in message and "--local" in message and "found" in message
     assert not home.exists()
     home.mkdir(mode=0o700)
     path = home / "history.sqlite"
     with closing(history.open_db(path)):
-        assert invoke(tmp_path, "summary")["summary"]["completed"] == 0
+        assert invoke(tmp_path, "history")["summary"]["completed"] == 0
         assert "profile" in failure(tmp_path, "detail", "1")
     assert "alias" in failure(tmp_path, "history", alias="bad.alias")
-    assert "UTC" in failure(tmp_path, "summary", "--until-ns", "0")
+    assert "UTC" in failure(tmp_path, "history", "--until-ns", "0")
     path.write_bytes(b"unreadable synthetic file")
     assert "unreadable" in failure(tmp_path, "history") and "busy" not in failure(
         tmp_path, "history"
@@ -114,7 +114,7 @@ def test_busy_and_unsafe(tmp_path):
     home.mkdir(mode=0o700)
     with closing(history.open_db(home / "history.sqlite")) as db:
         db.execute("begin exclusive")
-        assert "busy" in failure(tmp_path, "summary")
+        assert "busy" in failure(tmp_path, "history")
     (tmp_path / ".git").mkdir()
     assert "Git" in failure(tmp_path, "history")
 
@@ -145,7 +145,7 @@ def test_read_permission_context(tmp_path, target):
     mode = item.stat().st_mode
     try:
         item.chmod(0)
-        message = failure(tmp_path, "summary")
+        message = failure(tmp_path, "history")
         assert "same account" in message and "permission level" in message
         assert "administrator" in message and "trusted" in message
     finally:

@@ -35,15 +35,33 @@ def invoke(root, *commands):
     return result
 
 
+def seed(root, raw, side, profile="p", budget=1048576):
+    from contextlib import closing
+    from mhur_collector import imports, outbox, history, mhur
+
+    home = root / "mhur-history"
+    outbox.prepare(home)
+    with (
+        (home / "writer.lock").open("a+b") as lock,
+        closing(history.open_db(home / "history.sqlite")) as db,
+    ):
+        lock.seek(0)
+        mhur.operation_lock(lock)
+        queue = outbox.Queue(home, db, budget)
+        queue.retry(profile)
+        queue.check_space()
+        return imports.replay(raw, side, profile, queue)
+
+
 def test_away_from_sources(tmp_path):
     raw, side = session(tmp_path)
-    first = invoke(tmp_path, "import-history", str(raw), "--ownership", str(side), "--closed")
+    first = seed(tmp_path, raw, side)
     assert first["observations"] == 3
     raw.unlink()
     side.unlink()
     listing = invoke(tmp_path, "history")
     assert len(listing["history"]) == 2
-    assert invoke(tmp_path, "summary")["summary"]["positive"] == 2
+    assert invoke(tmp_path, "history")["summary"]["positive"] == 2
     key = listing["history"][0]["id"]
     row = invoke(tmp_path, "detail", str(key))
     assert row["cards"]["kos"] == ["own", 4]
@@ -91,42 +109,32 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
 
     with monkeypatch.context() as fault:
         fault.setattr(history, "save", fail)
-        assert launch.run(["watch", "--accept-owned-udp", *args]) == 3
+        assert launch.run(["start", "--accept-owned-udp", *args]) == 3
     output_log = capsys.readouterr()
     assert "ERROR" in output_log.out and not output_log.err
     debug = (tmp_path / "mhur-history" / "watch-debug.log").read_text()
     assert "save failed: OSError" in debug and "simulated write fault" not in debug
     folder = tmp_path / "mhur-history" / "pending"
     assert len(list(folder.glob("*.failed"))) == 1
-    assert invoke(tmp_path, "summary")["summary"]["completed"] == 0
+    assert invoke(tmp_path, "history")["summary"]["completed"] == 0
     raw.unlink()
     side.unlink()
-    assert launch.run(["retry", *args]) == 0
+    assert launch.run(["reparse", *args]) == 0
     assert not list(folder.iterdir())
-    assert invoke(tmp_path, "summary")["summary"]["completed"] == 1
+    assert invoke(tmp_path, "history")["summary"]["completed"] == 1
 
 
-def test_profile_error_is_local(tmp_path, capsys):
-    from mhur_collector import cli as launch
+def test_profile_conflicts_and_budget(tmp_path):
+    import pytest
 
     raw, side = session(tmp_path)
-    args = [
-        "import-history",
-        str(raw),
-        "--ownership",
-        str(side),
-        "--closed",
-        "--local",
-        str(tmp_path),
-        "--profile",
-    ]
-    assert launch.run([*args, "a"]) == 0
-    assert launch.run([*args, "b"]) == 3
-    assert launch.run([*args, "a"]) == 0
+    assert seed(tmp_path, raw, side, "a")
+    with pytest.raises(ValueError):
+        seed(tmp_path, raw, side, "b")
+    assert seed(tmp_path, raw, side, "a")
     assert not list((tmp_path / "mhur-history" / "pending").iterdir())
-    assert "profile" in capsys.readouterr().err
-    assert launch.run([*args, "a", "--pending-bytes", "10"]) == 3
-    assert "pending" in capsys.readouterr().err
+    with pytest.raises(ValueError):
+        seed(tmp_path, raw, side, "a", budget=10)
 
 
 def test_human_view(tmp_path):
@@ -137,9 +145,9 @@ def test_human_view(tmp_path):
     def read(*args):
         return output(tmp_path, *args, "--text")
 
-    view = read("summary", "--from-utc", "2026-01-01T00:00:00Z")
+    view = read("history", "--from-utc", "2026-01-01T00:00:00Z")
     assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view and "2026-01-01" in view
-    assert "unavailable" in read("summary", "--until-utc", "2024-01-01T00:00:00Z")
+    assert "unavailable" in read("history", "--until-utc", "2024-01-01T00:00:00Z")
     assert "own 4" in read("detail", "1")
 
 
@@ -160,16 +168,15 @@ def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
     from mhur_collector import mhur
     from mhur_collector import watch
 
-    args = ["watch", "--accept-owned-udp", "--profile", "privatealias", "--local", str(tmp_path)]
+    args = ["start", "--accept-owned-udp", "--profile", "privatealias", "--local", str(tmp_path)]
     monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
     assert launch.run(args) == 3
     path = tmp_path / "mhur-history" / "watch-debug.log"
     console = capsys.readouterr()
-    assert "ERROR" in console.out and "doctor" in console.out
-    assert "README" in console.out
+    assert "ERROR" in console.out and "README" in console.out
     assert not console.err and "Npcap" not in console.out
     assert "Npcap" in path.read_text() and "privatealias" not in path.read_text()
-    assert launch.run(["doctor"]) == 3
+    assert not mhur.doctor()
     assert "Npcap" in capsys.readouterr().out
     monkeypatch.setattr(mhur, "doctor", lambda: True)
 

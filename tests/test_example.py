@@ -9,7 +9,7 @@ from contextlib import closing
 from test_board import message
 from test_occurrence import packets
 from test_import import session
-from test_player import invoke
+from test_player import invoke, seed
 
 
 def example(root):
@@ -23,12 +23,12 @@ def example(root):
         root, [packet for i, data in enumerate(corpus) for packet in packets(data, i * 4)]
     )
     for _ in range(2):
-        report = invoke(root, "import-history", str(raw), "--ownership", str(log), "--closed")
+        report = seed(root, raw, log)
         assert report["observations"] == 4
     raw.unlink()
     log.unlink()
     assert not list((root / "mhur-history" / "pending").iterdir())
-    return invoke(root, "summary")["summary"]
+    return invoke(root, "history")["summary"]
 
 
 def test_sql_and_cli_agree(tmp_path):
@@ -41,7 +41,7 @@ def test_sql_and_cli_agree(tmp_path):
         assert own == [(1,), (1,), (2,)]
         assert db.execute("pragma integrity_check").fetchall() == [("ok",)]
         assert not db.execute("pragma foreign_key_check").fetchall()
-    assert invoke(tmp_path, "summary", "--until-ns", "1")["summary"]["rate"] is None
+    assert invoke(tmp_path, "history", "--until-ns", "1")["summary"]["rate"] is None
 
 
 if __name__ == "__main__":
