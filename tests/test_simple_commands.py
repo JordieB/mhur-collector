@@ -372,3 +372,29 @@ def test_foreign_part_guidance(tmp_path, command, monkeypatch, capsys):
     assert "result-private" not in line and "hidden-example" not in line
     assert "Use reparse" not in line and "reason=parser" not in line
     assert before == {file: file.read_bytes() for file in root.iterdir()}
+
+
+@pytest.mark.parametrize("item", ["result", "status", "legacy", "temporary"])
+def test_oversized_cache_work(tmp_path, item):
+    from mhur_collector import diagnostics
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    owner = (tmp_path / "mhur-history" / "queue.id").read_bytes()
+    path = {
+        "result": root / "result-secret.part",
+        "legacy": root / "health.part",
+        "status": root / "health.json",
+        "temporary": diagnostics.Cache(root, owner).temp,
+    }[item]
+    with path.open("wb") as stream:
+        stream.truncate(diagnostics.LIMIT + 1 if item == "result" else 513)
+    info = path.stat()
+    response = installed(tmp_path, "reparse")
+    reason = "cache-work" if item == "result" else "cache-status"
+    assert response.returncode == 3 and not response.stdout
+    assert f"reason={reason}" in response.stderr
+    assert "Preserve" in response.stderr and "result-secret" not in response.stderr
+    assert "reparse for retained" not in response.stderr
+    assert path.stat() == info
