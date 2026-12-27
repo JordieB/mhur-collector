@@ -66,12 +66,14 @@ def validate_status(path):
 
 
 class Cache:
-    def __init__(self, root, owner):
+    def __init__(self, root, owner, *, maintain=True):
         self.owner = owner
         self.temp = root / ("health-" + self.tag("0", b"health") + ".part")
         validate_location(root)
         self.root = root
-        self.cleanup()
+        ordinary(root, True)
+        if maintain:
+            self.cleanup()
 
     def tag(self, stamp, blob):
         return hmac.digest(self.owner, b"result/1:" + stamp.encode() + blob, "sha256").hex()

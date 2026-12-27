@@ -39,19 +39,41 @@ def decode(record):
     return match, sorted(set(issues))
 
 
-def apply(root, queue, profile):
+def selected(root, owner, profile, *, maintain=True):
     import json
     from mhur_collector import diagnostics
-    from mhur_collector import history
 
     if not root.exists() and not root.is_symlink() and not root.is_junction():
-        return dict(results=[], parser=2)
-    cache = diagnostics.Cache(root, queue.owner)
-    results = []
-    for path in sorted(cache.root.glob("*-*.json")):
-        record = json.loads(cache.read(path))
-        if record["profile"] != profile:
+        return
+    cache = diagnostics.Cache(root, owner, maintain=maintain)
+    for path in sorted(cache.root.iterdir()):
+        if path.name == "health.json":
+            diagnostics.validate_status(path)
             continue
+        if path.name == "health.part":
+            diagnostics.ordinary(path)
+            continue
+        require(re.fullmatch(r"[0-9]{1,12}-[a-f0-9]{64}\.json", path.name), "unexpected input")
+        blob = cache.read(path)
+        record = json.loads(blob)
+        if record["profile"] == profile:
+            yield cache, path, blob, record
+
+
+def clear(root, owner, profile):
+    # Validate every record before deleting the selected profile's sealed inputs.
+    records = list(selected(root, owner, profile, maintain=False))
+    for cache, path, blob, _ in records:
+        require(cache.read(path) == blob, "changed observation")
+        path.unlink()
+    return len(records)
+
+
+def apply(root, queue, profile):
+    from mhur_collector import history
+
+    results = []
+    for _, _, _, record in selected(root, queue.owner, profile):
         try:
             match, issues = decode(record)
         except (ValueError, TypeError, KeyError, IndexError) as exc:

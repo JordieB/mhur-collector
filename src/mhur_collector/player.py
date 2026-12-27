@@ -136,6 +136,16 @@ def operate(args, lock, doctor):
     with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:
         handle.seek(0)
         lock(handle)
+        if args.command == "clear-cache":
+            from mhur_collector import recheck
+
+            marker = home / "queue.id"
+            count = 0
+            if cache.exists() or cache.is_symlink() or cache.is_junction():
+                require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
+                count = recheck.clear(cache, marker.read_bytes(), args.profile)
+            print(json.dumps(dict(cleared=count)))
+            return 0
         db = stack.enter_context(closing(sqlite3.connect(path, timeout=10)))
         if args.command == "watch" and args.diagnostics:
             diagnostics.preserve(home, db)
@@ -145,6 +155,7 @@ def operate(args, lock, doctor):
         if args.command == "reprocess-diagnostics":
             from mhur_collector import recheck
 
+            queue.retry(args.profile)
             print(json.dumps(recheck.apply(cache, queue, args.profile), allow_nan=False))
             return 0
         watching = args.command == "watch"
