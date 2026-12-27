@@ -59,6 +59,18 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "ownership backlog": (
+        "recording-backlog",
+        "The verified input buffer is full. Close heavy tasks before restarting.",
+    ),
+    "malformed pipe block": (
+        "recording-header",
+        "Input framing failed. Verify the pinned recorder before restarting.",
+    ),
+    "invalid record": (
+        "recording-data",
+        "Invalid frame size. Check recorder compatibility before restarting.",
+    ),
     "storage pressure: watch paused": (
         "pending-limit",
         "The pending queue is near its limit. Check unsaved profiles and available disk space.",
@@ -279,6 +291,13 @@ def failure(exc):
     if type(exc) in (ValueError, OSError) and len(exc.args) == 1 and type(exc.args[0]) is str:
         reason, action = CHECKS.get(exc.args[0], (reason, action))
     reason, action = storage_error(exc, (reason, action))
+    if stage == "recording":
+        if isinstance(exc, PermissionError):
+            reason = "recording-denied"
+            action = "Scoped recording access denied. Check recorder permissions and Npcap access."
+        elif isinstance(exc, FileNotFoundError):
+            reason = "recording-missing"
+            action = "A recording prerequisite disappeared. Check the pinned recorder installation."
     if (
         activity
         and activity.command in ("history", "detail")

@@ -191,7 +191,16 @@ def follow(profile, queue, wait, recorder=None):
                 recorder.update("waiting")
             watchlog.debug(f"waiting for game: {cause}")
             if status != "idle":
-                watchlog.show("Waiting for the game to connect. Press Ctrl+C to stop.")
+                reason, hint = "game-ready", "Open the game and check scoped UDP access."
+                if isinstance(exc, PermissionError):
+                    reason, hint = "game-access", "Check permission to read game ownership."
+                elif isinstance(exc, FileNotFoundError):
+                    reason, hint = "game-tools", "Check the required Windows system tools."
+                elif cause == "no exclusive socket":
+                    reason, hint = "game-socket", "Wait for a dedicated game connection."
+                watchlog.show(
+                    f"Waiting for the game. {hint} Press Ctrl+C to stop. stage=recording reason={reason}"
+                )
                 status = "idle"
                 warned_at = None
         else:
