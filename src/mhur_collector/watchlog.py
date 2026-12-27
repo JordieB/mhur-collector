@@ -58,6 +58,11 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "invalid legacy parent": (
+        "legacy-parent",
+        "MHUR_LEGACY_PARENT must be an absolute parent of existing mhur-history. "
+        "Check the location or unset the variable for standard storage.",
+    ),
     "select an explicit history parent": (
         "dual-store",
         "Both legacy and current history exist. Set MHUR_LEGACY_PARENT to select the old store. "

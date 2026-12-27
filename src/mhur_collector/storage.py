@@ -26,6 +26,12 @@ def defaults(system, user):
 def locations(local=None, system=sys.platform, user=None):
     if local is not None:
         return local / "mhur-history", local / "mhur-diagnostics"
+    parent = os.environ.get("MHUR_LEGACY_PARENT")
+    if parent is not None:
+        root = Path(parent)
+        if not root.is_absolute() or not os.path.lexists(root / "mhur-history"):
+            raise ValueError("invalid legacy parent")
+        return locations(root)
     user = user or Path.home()
     data, cache = defaults(system, user)
     legacy = directory("LOCALAPPDATA", user) if system == "win32" else user
