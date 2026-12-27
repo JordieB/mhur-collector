@@ -59,6 +59,49 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "storage pressure: watch paused": (
+        "pending-limit",
+        "The pending queue is near its limit. Check unsaved profiles and available disk space.",
+    ),
+    "pending limit: capture paused": (
+        "pending-limit",
+        "The pending queue is full. Resolve older writes with their original profiles.",
+    ),
+    "history recovery failed; capture paused": (
+        "pending-write",
+        "Could not commit pending results. Check local writes and free space before using reparse.",
+    ),
+    "bad queue installation": (
+        "queue-format",
+        "Queue identity has the wrong length. Preserve pending writes and verify the installation.",
+    ),
+    "parser version": (
+        "pending-version",
+        "The pending writer version is unsupported. Use the matching collector version.",
+    ),
+    "diagnostic verification failed": (
+        "cache-write",
+        "Retained data failed verification. Preserve the cache and check disk health.",
+    ),
+    "unexpected debug log": (
+        "log-size",
+        "The private log exceeds the expected size. Preserve it and check the original installation.",
+    ),
+    "changed log": (
+        "log-changed",
+        "Log changed during backup. Close other writers before you try again.",
+    ),
+    "short backup": ("backup-write", "Incomplete backup. Check disk space and write access."),
+    "direct local home required": ("direct", "Select an absolute private folder outside Git."),
+    "archive protected": (
+        "archive",
+        "Storage overlaps the protected archive. Choose separate private folders.",
+    ),
+    "separate storage": (
+        "overlap",
+        "History and cache overlap. Check your platform storage settings.",
+    ),
+    "local only": ("remote", "Use local storage. Network folders are unsupported."),
     "invalid status data": (
         "cache-status",
         "Diagnostic status is malformed. Preserve the cache and check the original installation.",
@@ -233,7 +276,7 @@ def failure(exc):
     reason, action = guidance.get(
         stage, ("unexpected", "Report the command, stage, reason and session. See docs/history.md.")
     )
-    if type(exc) is ValueError and len(exc.args) == 1 and type(exc.args[0]) is str:
+    if type(exc) in (ValueError, OSError) and len(exc.args) == 1 and type(exc.args[0]) is str:
         reason, action = CHECKS.get(exc.args[0], (reason, action))
     reason, action = storage_error(exc, (reason, action))
     if (

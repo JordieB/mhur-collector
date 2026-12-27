@@ -62,7 +62,7 @@ def query(path, args):
     if args.command == "detail":
         rows = [row for row in result["history"] if row["id"] == args.id]
         if len(rows) != 1:
-            raise ReadError("Match not found. Check the ID, profile and UTC window in history.")
+            raise ReadError("Match not found. Choose an ID from history using the same profile.")
         return rows[0]
     result.update(
         profile=args.profile,
