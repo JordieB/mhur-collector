@@ -10,35 +10,40 @@ The project is licensed under [AGPL-3.0-only](LICENSE). Third-party software ret
 
 ## Installation
 
-From the checkout with Hatch installed, run the following in PowerShell.
+Install Hatch, open PowerShell in the checkout and run the following.
 
 ```powershell
 hatch env create
-hatch shell
-mhur-collector --help
+hatch run mhur-collector --help
 ```
 
 ## Track and review matches
 
-Choose a private alias like `p1` for one account. Start only with permission to observe the local game's owned UDP traffic. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.
+Run `start` only when authorized. Starting grants permission to observe the local game’s owned UDP traffic for this invocation. The default profile is `p1`. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.
 
 Press Ctrl+C in the same terminal and wait for tracking and processing to stop. Shutdown closes the feed. No worker runs after exit.
 
 ```powershell
-mhur-collector start --profile p1 --accept-owned-udp
-mhur-collector history --profile p1 --text
-mhur-collector detail 1 --profile p1 --text
+hatch run mhur-collector start
 ```
 
-Replace `1` with an ID from history. To retain private result inputs for recovery, add `--diagnostics` to start. The collector keeps transient packets in memory by default.
+To use shorter commands from this same Hatch environment, enter `hatch shell` in the checkout. Inside that shell run the following as needed.
+
+```powershell
+mhur-collector start
+mhur-collector history
+mhur-collector detail 1
+```
+
+Replace `1` with an ID from history. Add `--json` to either reader for machine output. To separate accounts, add the same `--profile` alias to every command. To retain private result inputs for recovery, add `--diagnostics` to start. The collector keeps transient packets in memory by default.
 
 ## Recover results
 
 For interrupted work, stop tracking first. Run `reparse` with the same alias to retry pending writes and decode available temporary results. Check history before removing that profile's temporary inputs.
 
 ```powershell
-mhur-collector reparse --profile p1
-mhur-collector clear-cache --profile p1
+mhur-collector reparse
+mhur-collector clear-cache
 ```
 
 Windows stores results in `%LOCALAPPDATA%\MHURCollector\data` and temporary inputs in `%LOCALAPPDATA%\MHURCollector\cache`. Keep both private. See [history and recovery](docs/history.md) for earlier installations, other platforms, expiry, setup checks and match interpretation.

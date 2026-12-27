@@ -1,4 +1,4 @@
-Use a separate local alias for each account. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
+All commands default to profile `p1`. To use a different account, add the same `--profile` value to each command. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
 
 ## Try four synthetic matches
 
@@ -18,7 +18,7 @@ Use the [recording prerequisites](../README.md#requirements) on Windows. Only st
 
 ```powershell
 
-mhur-collector start --profile p1 --accept-owned-udp
+mhur-collector start
 
 ```
 
@@ -40,17 +40,16 @@ If processing fails, check decoder compatibility. If persistence fails, check fr
 
 ```powershell
 
-mhur-collector history --profile p1 --text
-
-mhur-collector detail 1 --profile p1 --text
-
-mhur-collector history --profile p1 --phase last --category kos --text --from-utc 2026-01-01T00:00:00Z
+mhur-collector history
+mhur-collector detail 1
+mhur-collector history --json
+mhur-collector detail 1 --json
 
 ```
 
-Use an ID from `history` for `detail`. Add `--text` to see UTC instants and fractions, or omit it for JSON. `--from-utc` and `--until-utc` take UTC instants with a Z suffix and up to nine fractional digits. The default window is the whole profile. Use `--from-ns` inclusive and `--until-ns` exclusive for UTC epoch nanoseconds. The final message packet supplies event time. A null personal metric has a reason. Use the returned units and preserve the sign of the ranked change.
+Choose a match ID from `history`. Both readers use plain text by default. For `detail`, supply the ID and the same profile to read that match. Add `--json` to either reader for machine output with metric units and reasons for missing values. The final message packet supplies event time. Preserve the sign of the ranked change.
 
-Only the tested eight-row ranked layout is eligible for Last Phase analysis. The four categories are Damage, K.O., Recovered and Rescued. Omit `--category` to combine them. One confirmed own card resolves a positive match. All selected outcomes must resolve without an own card to count a negative. Other eligible matches stay unknown. Unsupported layouts have unknown eligibility. Earlier phases are excluded.
+Only the tested eight-row ranked layout is eligible for Last Phase analysis. The four categories are Damage, K.O., Recovered and Rescued. The default summary combines them. One confirmed own card resolves a positive match. All selected outcomes must resolve without an own card to count a negative. Other eligible matches stay unknown. Unsupported layouts have unknown eligibility. Earlier phases are excluded.
 
 Read `positive / resolved` as the known appearance rate and `resolved / eligible` as coverage. A JSON null rate or coverage means no denominator. A game with two owned cards contributes one positive match. Zero, repeated scores with changed references and unsupported card evidence can leave outcomes unknown. The database can represent an independently confirmed zero or no result. The decoder lacks that wire evidence.
 
@@ -60,7 +59,7 @@ Use `--diagnostics` only when you consent to retaining result data. Keep the par
 
 ```powershell
 
-mhur-collector start --profile p1 --accept-owned-udp --diagnostics
+mhur-collector start --diagnostics
 
 ```
 
@@ -86,7 +85,7 @@ The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning ma
 
 Keep both folders private, outside Git, sync folders and recording archives. Windows uses `%LOCALAPPDATA%\MHURCollector\data` and `%LOCALAPPDATA%\MHURCollector\cache`. On macOS, look for `MHURCollector` under `~/Library/Application Support` and `~/Library/Caches`. Linux uses `MHURCollector` under `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`, defaulting to `~/.local/share` and `~/.cache`.
 
-If the previous `mhur-history` folder exists under LocalAppData on Windows or the home directory elsewhere, the collector keeps using that folder and its sibling `mhur-diagnostics`. If both installations exist, choose the old one explicitly using `--local`. This switch always selects the two earlier folder names under the supplied absolute private parent. Pass the same option to every command. Nothing migrates automatically.
+If the earlier `mhur-history` exists under LocalAppData on Windows or your home folder elsewhere, the collector keeps using that folder and its sibling `mhur-diagnostics`. If both stores exist or you previously chose a custom parent, set `MHUR_LEGACY_PARENT` to the absolute folder containing the existing `mhur-history`. For example, in PowerShell use `$env:MHUR_LEGACY_PARENT = (Get-Location).Path` only while in the original private parent. The setting applies to every command in that session. Use `Remove-Item Env:MHUR_LEGACY_PARENT` to return to automatic selection. The collector never combines or migrates stores.
 
 The data directory contains `history.sqlite`, the writer lock, installation marker, private log, backups and pending writes. Use one writer at a time. Readers open an existing database read-only. The cache stores temporary results and session status. Stop collection and use the following to delete only verified result inputs for the selected alias. Status, other aliases, backups, history and pending records stay in place.
 
@@ -94,7 +93,7 @@ The data directory contains `history.sqlite`, the writer lock, installation mark
 mhur-collector clear-cache --profile p1
 ```
 
-Only minimized completed observations enter the pending directory. By default the watcher keeps packet data in memory. By default pending payloads have a 1,048,576-byte cap and a 24-hour retry window. Change these on writing commands with `--pending-bytes` and `--pending-seconds`. A smaller budget can pause collection after a storage fault. A shorter lifetime reduces the opportunity to recover missing writes.
+Only minimized completed observations enter the pending directory. By default the watcher keeps packet data in memory. By default pending payloads have a 1,048,576-byte cap and a 24-hour retry window. The writer pauses when pending writes approach capacity. Preserve the pending directory and installation marker together.
 
 ```powershell
 
@@ -104,12 +103,12 @@ mhur-collector reparse --profile p1
 
 Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `reparse`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
 
-Use the same Windows account and permission level as the watcher. Pass the same `--local` parent if you set one. Only if you ran the watcher as administrator, open a trusted administrator terminal for the read. Keep the folder private.
+Use the same Windows account and permission level as the watcher. Use the same legacy parent if you selected one. Only if you ran the watcher as administrator, open a trusted administrator terminal for the read. Keep the folder private.
 
 If a storage check fails, Windows may have blocked verification of the file’s links. Check the account and folder first. Leave links and permissions in place.
 
 Readers show committed matches even during collection. They skip the queue and writer lock. SQLite manages its own locks and can create coordination files for databases in WAL mode. If the database is busy, wait for the current transaction to finish. For an unreadable database, check access and the collector version. Keep the database and its companion files together.
 
-If history is empty, check the selected profile, time bounds, scope gaps and decoder abstentions. A process exit alone cannot prove completion. Leave unexpected files, storage links and invalid pending records alone for inspection. Verify the current local account before resuming after a contributor conflict.
+If history is empty, check the selected profile, scope gaps and decoder abstentions. A process exit alone cannot prove completion. Leave unexpected files, storage links and invalid pending records alone for inspection. Verify the current local account before resuming after a contributor conflict.
 
 Synthetic and mock checks cover the local workflow. Windows operation, unopened real sessions and unseen card attribution still need independent verification.
