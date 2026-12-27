@@ -134,7 +134,7 @@ def lines(root, console):
     for text in (
         str(root),
         "192.0.2.1",
-        "12345",
+        "udp=12345",
         "secret-example",
         packets()[0].hex(),
         "hidden_name",
@@ -182,4 +182,57 @@ def test_private_fault(tmp_path, scoped, monkeypatch, stage, capsys):
     assert len(list((tmp_path / "mhur-diagnostics").glob("*-*.json"))) == 1
     assert not invoke(tmp_path, "history")["history"]
     invoke(tmp_path, "reparse")
+    assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+def test_empty_feed(tmp_path, scoped, monkeypatch, capsys):
+    scoped(packets())
+    monkeypatch.setattr(watch, "frames", lambda _: iter(()))
+    assert start(tmp_path) == 0
+    output = capsys.readouterr().out
+    assert "frames=0" in output and "no result" in output
+    assert "committed=0" in output and "saved or updated" not in output
+
+
+def test_log_failure_preserves_recording(tmp_path, scoped, capsys):
+    scoped(packets())
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    debug = home / "watch-debug.log"
+    debug.write_bytes(b"foreign")
+    assert start(tmp_path) == 0
+    text = capsys.readouterr().out
+    assert "WARNING" in text and "committed=1" in text
+    assert len(set(re.findall(r"session=([a-f0-9]{12})", text))) == 1
+    assert debug.read_bytes() == b"foreign"
+    assert len(invoke(tmp_path, "history")["history"]) == 1
+
+
+def test_recovery_reports_separately(tmp_path, scoped, capsys, monkeypatch):
+    from mhur_collector import history
+
+    scoped(packets())
+    with monkeypatch.context() as fault:
+        fault.setattr(history, "save", Mock(side_effect=OSError("secret-example")))
+        assert start(tmp_path) == 3
+    capsys.readouterr()
+    args = ["--profile", "hidden_name", "--local", str(tmp_path)]
+    assert cli.run(["reparse", *args]) == 0
+    unrelated = capsys.readouterr()
+    assert json.loads(unrelated.out)["results"] == []
+    assert "hidden_name" not in unrelated.err and "recovered=0" in unrelated.err
+    args[1] = "p"
+    for recovered in (1, 0):
+        assert cli.run(["reparse", *args]) == 0
+        output = capsys.readouterr()
+        assert json.loads(output.out)["results"] == []
+        assert f"recovered={recovered}" in output.err
+        assert "session=" in output.err and str(tmp_path) not in output.err
+    assert cli.run(["clear-cache", *args]) == 0
+    cleared = capsys.readouterr()
+    assert json.loads(cleared.out) == {"cleared": 0}
+    assert "session=" in cleared.err and "cleared=0" in cleared.err
+    assert cli.run(["detail", "500", *args]) == 3
+    error = capsys.readouterr()
+    assert not error.out and "session=" in error.err and "detail" in error.err
     assert len(invoke(tmp_path, "history")["history"]) == 1
