@@ -19,7 +19,7 @@ hatch run mhur-collector --help
 
 ## Track and review matches
 
-Run `start` only when authorized. Starting grants permission to observe the local game’s owned UDP traffic for this invocation. The default profile is `p1`. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.
+Running `start` confirms you have permission to observe the local game’s owned UDP traffic for this session. The default profile is `p1`. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.
 
 Press Ctrl+C in the same terminal and wait for tracking and processing to stop. Shutdown closes the feed. No worker runs after exit.
 
