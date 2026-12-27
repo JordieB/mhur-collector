@@ -179,6 +179,8 @@ def follow(profile, queue, wait, recorder=None):
     status = None
     warned_at = None
     while True:
+        if activity:
+            activity.stage = "recording"
         try:
             meta, ports = snapshot(None)
         except (ValueError, OSError, subprocess.SubprocessError, KeyError) as exc:
@@ -204,8 +206,6 @@ def follow(profile, queue, wait, recorder=None):
                 status = "idle"
                 warned_at = None
         else:
-            if activity:
-                activity.stage = "recording"
             queue.check_space()
             with Feed(meta, ports) as feed:
                 watchlog.debug("Feed opened")
@@ -227,7 +227,15 @@ def follow(profile, queue, wait, recorder=None):
                 recorder.update("gap")
             now = monotonic()
             if warned_at is None or now - warned_at >= 30:
-                watchlog.show("Some results may be missed. Reconnecting automatically.", "WARNING")
+                if reason == "adapter rotation or interruption":
+                    code, action = "feed-ended", "If repeated, check recorder access."
+                else:
+                    code, action = "scope-change", "Check the game's dedicated connection."
+                watchlog.show(
+                    f"Some results may be missed. Reconnecting automatically. {action} "
+                    f"stage=recording reason={code}",
+                    "WARNING",
+                )
                 status = "gap"
                 warned_at = now
         if not wait(1):
