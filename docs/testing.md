@@ -10,7 +10,7 @@ Use the [Hatch environment and checks](../README.md#development) from the checko
 | `start` opens only a scoped feed and reconnects after loss                                                                  | `test_watch.py` • `test_scoped_pipe`, `test_idle_rotate_and_resume`                                                                                  |
 | Automatic persistence with and without diagnostics, independent reads before interruption, cleanup blocked during recording | `test_foreground.py` • `test_read_while_recording`                                                                                                   |
 | Empty, invalid and partial input, no spurious writes                                                                        | `test_foreground.py` • `test_empty_feed`, `test_stop_without_match`. `test_occurrence.py` • `test_reasons_and_partial_retransmit`                    |
-| `history` lists saved matches and UTC filters in JSON and text                                                              | `test_example.py` • `test_sql_and_cli_agree`. `test_player.py` • `test_human_view`, `test_exact_time`                                                |
+| `history` lists saved matches by default with optional JSON and internal UTC boundary checks                                | `test_example.py` • `test_sql_and_cli_agree`. `test_player.py` • `test_human_view`, `test_exact_time`                                                |
 | `detail` selects the right ID, field reasons and personal cards                                                             | `test_player.py` • `test_away_from_sources`. `test_reader.py` • `test_missing_empty_and_invalid`. `test_history.py` • `test_rating_missing_reasons`  |
 | `reparse` verifies evidence, handles expiry and upgrades a saved observation without duplicate matches                      | `test_recheck.py` • `test_private_recheck_cli`, `test_expired_observation_still_yields_machine_output`, `test_repeated_seals_report_one_observation` |
 | `clear-cache` respects ownership and preserves other profiles, backups, pending writes and saved data                       | `test_workflow.py` • `test_clear_selective`, `test_protected_copies_and_links`, `test_clear_without_installation`                                    |
@@ -33,3 +33,11 @@ Use the [Hatch environment and checks](../README.md#development) from the checko
 The foreground tests inject scoped synthetic packets and interrupt the running command. Independent installed processes read the committed database while the feed stays open. Adapter tests use fake processes. Platform tests use isolated folders.
 
 Native Windows process shutdown, Npcap operation, actual game compatibility and accuracy on unseen matches need independent verification. The automated suite performs no live recording.
+
+## Command defaults and troubleshooting
+
+- `test_foreground.py` • `test_bare_commands` covers the default alias across all five commands, the plain readers and opt-in JSON. `test_actionable_result_errors` distinguishes parsing and save failures.
+- `test_simple_commands.py` • `test_public_flags`, `test_retired_flag_is_private`, `test_argument_classification` and `test_retired_start_flag_advice` check exact option sets and help without reflecting private input.
+- `test_setup_locations`, `test_setup_storage_failures`, `test_preflight_files` and `test_storage_alias_override` cover existing stores, storage boundaries and reader errors. `test_bare_start_checks_dependencies` uses fake Windows prerequisites.
+- `test_profile_message`, `test_cache_safety_advice`, `test_bad_status`, `test_disk_full_before_open` and `test_orphaned_diagnostics` check private failure messages and protected cache contents.
+- `test_recording_repair`, `test_message_for_idle_game`, `test_recovery_messages` and `test_private_usage_and_fallback` check recording, recovery and safe reporting instructions.

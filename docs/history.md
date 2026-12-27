@@ -81,6 +81,20 @@ The JSON lists completed observations, personal results and reasons for missing 
 
 The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning marks missed evidence and the collector still attempts normal history writes. Diagnostic watch and replay remove verified files after 24 hours. While stopped they can outlive that window. Treat an integrity or permission failure as a gap. Check access, available space and the original installation before trying again.
 
+## Resolve an error
+
+Start with the first error. Read `stage` and `reason`. If setup fails before the first setup check, inspect storage first. The collector can reject unsafe storage before checking the game.
+
+- If PowerShell cannot find the command, use `hatch run mhur-collector --help` from the checkout. For a usage error, ask for help on the command, for example `mhur-collector start --help`.
+- A runtime, recorder or library error identifies a failed [prerequisite](../README.md#requirements). Check that component before restarting. Keep executable verification enabled.
+- If the collector waits, check that the game is running and has an exclusive connection. Keep the existing scope checks in place.
+- For a writer lock, press Ctrl+C in the tracking terminal and wait for shutdown. For SQLite contention, let the transaction finish.
+- If two stores exist, use the [storage instructions](#storage-and-recovery). For a Git folder, link or shared file, stop writes and verify the original private location.
+- If history, queue identity, cache verification or backup integrity fails, preserve the entire installation. Never regenerate an identity marker or overwrite a database to silence an error.
+- For a full disk, free space outside the collector. Use `reparse` with the original profile to retry pending writes. Only sealed inputs can be parsed again. An input that stayed only in memory is gone after exit.
+
+For an unexpected error, report the collector version, OS version, command name, stage, reason and session code. Omit aliases, arguments, paths, payloads, device details and private files. Review any excerpt before sharing.
+
 ## Storage and recovery
 
 Keep both folders private, outside Git, sync folders and recording archives. Windows uses `%LOCALAPPDATA%\MHURCollector\data` and `%LOCALAPPDATA%\MHURCollector\cache`. On macOS, look for `MHURCollector` under `~/Library/Application Support` and `~/Library/Caches`. Linux uses `MHURCollector` under `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`, defaulting to `~/.local/share` and `~/.cache`.
