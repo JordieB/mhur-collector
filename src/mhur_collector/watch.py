@@ -38,20 +38,21 @@ class Feed:
         self.finished = threading.Event()
 
     def __enter__(self):
-        self.process = subprocess.Popen(
-            self.command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        self.worker = threading.Thread(target=self.pump, daemon=True)
         try:
+            self.process = subprocess.Popen(
+                self.command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            self.worker = threading.Thread(target=self.pump, daemon=True)
             self.worker.start()
+            return self
         except BaseException:
-            self.close()
+            if hasattr(self, "process"):
+                self.close()
             raise
-        return self
 
     def pump(self):
         try:
@@ -74,13 +75,16 @@ class Feed:
         return batch
 
     def close(self):
-        if self.process.poll() is None:
-            self.process.kill()
-        self.process.wait(timeout=5)
-        if self.worker.ident is not None:
-            self.worker.join(timeout=5)
-        if self.process.stdout is not None:
-            self.process.stdout.close()
+        try:
+            if self.process.poll() is None:
+                self.process.kill()
+            self.process.wait(timeout=5)
+            worker = getattr(self, "worker", None)
+            if worker is not None and worker.ident is not None:
+                worker.join(timeout=5)
+        finally:
+            if self.process.stdout is not None:
+                self.process.stdout.close()
 
     def __exit__(self, *exc):
         self.close()
@@ -127,10 +131,12 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
                     if activity.frames == 1:
                         watchlog.show("Checking scoped input. stage=processing")
                 proof = recorder.frame(scope, ns) if recorder else None
-                for match in stream.push(key, ns, frame[42:end], recorder, proof):
-                    emit(match)
+                matches = stream.push(key, ns, frame[42:end], recorder, proof)
                 if activity:
                     activity.partial = bool(stream.pending)
+                for match in matches:
+                    emit(match)
+                if activity:
                     activity.stage = "recording"
         if feed.finished.is_set():
             return "adapter rotation or interruption"
@@ -158,11 +164,12 @@ def follow(profile, queue, wait, recorder=None):
             activity.parsed += 1
             activity.stage = "persistence"
         game = queue.submit(profile, match, "watch")
+        if activity:
+            activity.committed += 1
+            activity.stage = "recording"
         if recorder:
             recorder.stats["committed"] += 1
             recorder.update("tracking")
-        if activity:
-            activity.committed += 1
         if game is None or game != last_game:
             counts = activity.counts() if activity else ""
             watchlog.show(f"Match result saved or updated. stage=persistence {counts}")
