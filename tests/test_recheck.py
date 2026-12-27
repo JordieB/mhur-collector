@@ -75,6 +75,7 @@ def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monke
     from mhur_collector import cli as launch
 
     args = ["reparse", "--profile", "p"]
+    (tmp_path / "mhur-history").mkdir(mode=0o700)
     assert launch.run(args) == 0
     assert json.loads(capsys.readouterr().out)["results"] == []
     observe(tmp_path)

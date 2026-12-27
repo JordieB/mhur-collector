@@ -202,6 +202,7 @@ def test_setup_failure(tmp_path, monkeypatch):
     from mhur_collector import cli as launch
     from mhur_collector import mhur
 
+    (tmp_path / "mhur-history").mkdir(mode=0o700)
     root = tmp_path / "mhur-diagnostics"
     root.mkdir(mode=0o700)
     monkeypatch.setattr(mhur, "doctor", lambda: False)

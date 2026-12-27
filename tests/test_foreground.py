@@ -16,6 +16,7 @@ from test_player import invoke
 @pytest.fixture
 def scoped(tmp_path, monkeypatch):
     def install(payloads, before_stop=None):
+        (tmp_path / "mhur-history").mkdir(mode=0o700, exist_ok=True)
         source, proof = session(tmp_path, payloads)
         timestamps = iter(owned.Scope.read(proof).times)
         feeds = []
@@ -199,7 +200,7 @@ def test_empty_feed(tmp_path, scoped, monkeypatch, capsys):
 def test_log_failure_preserves_recording(tmp_path, scoped, capsys):
     scoped(packets())
     home = tmp_path / "mhur-history"
-    home.mkdir(mode=0o700)
+    home.mkdir(mode=0o700, exist_ok=True)
     debug = home / "watch-debug.log"
     debug.write_bytes(b"foreign")
     assert start(tmp_path) == 0

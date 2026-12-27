@@ -103,6 +103,7 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
     )
     stamps = iter([t0, t1])
     monkeypatch.setattr(watch, "time_ns", lambda: next(stamps))
+    (tmp_path / "mhur-history").mkdir(mode=0o700)
     args = ["--profile", "p"]
 
     def fail(*args):
@@ -138,17 +139,32 @@ def test_profile_conflicts_and_budget(tmp_path):
         seed(tmp_path, raw, side, "a", budget=10)
 
 
-def test_human_view(tmp_path):
+def test_human_view(tmp_path, capsys):
     from test_example import example
 
     example(tmp_path)
 
     def read(*args):
-        return output(tmp_path, *args, "--text")
+        return output(tmp_path, *args)
 
-    view = read("history", "--from-utc", "2026-01-01T00:00:00Z")
+    view = read("history")
+    assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view
+    from contextlib import closing
+    from argparse import Namespace
+    from mhur_collector import history, readout
+
+    def window(since, until):
+        with closing(history.open_db(tmp_path / "mhur-history" / "history.sqlite")) as db:
+            data = history.report(db, "p", since, until)
+        args = Namespace(
+            profile="p", command="history", from_ns=since, until_ns=until, category=None
+        )
+        readout.display(data, args)
+        return capsys.readouterr().out
+
+    view = window(readout.bound("2026-01-01T00:00:00Z"), 2**63 - 1)
     assert "2/3 (66.7%)" in view and "3/4 (75.0%)" in view and "2026-01-01" in view
-    assert "unavailable" in read("history", "--until-utc", "2024-01-01T00:00:00Z")
+    assert "unavailable" in window(0, readout.bound("2024-01-01T00:00:00Z"))
     assert "own 4" in read("detail", "1")
 
 
@@ -169,6 +185,7 @@ def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
     from mhur_collector import mhur
     from mhur_collector import watch
 
+    (tmp_path / "mhur-history").mkdir(mode=0o700)
     args = ["start", "--profile", "privatealias"]
     monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
     assert launch.run(args) == 3
