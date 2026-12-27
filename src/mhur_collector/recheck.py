@@ -69,11 +69,30 @@ def clear(root, owner, profile):
     return len(records)
 
 
+def observations(root, owner, profile):
+    # Once both copies are sealed, only the prediction differs. Compare every
+    # other field, including fragment proof and timing, without changing files.
+    from mhur_collector.retention import encoded
+
+    pending = []
+    published = set()
+    for _, _, _, record in selected(root, owner, profile):
+        proof = encoded({k: v for k, v in record.items() if k != "prediction"})
+        if record.get("prediction") == {"status": "pending"}:
+            pending.append((proof, record))
+        else:
+            published.add(proof)
+            yield record
+    for proof, record in pending:
+        if proof not in published:
+            yield record
+
+
 def apply(root, queue, profile):
     from mhur_collector import history
 
     results = []
-    for _, _, _, record in selected(root, queue.owner, profile):
+    for record in observations(root, queue.owner, profile):
         try:
             match, issues = decode(record)
         except (ValueError, TypeError, KeyError, IndexError) as exc:

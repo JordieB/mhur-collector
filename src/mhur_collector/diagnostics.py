@@ -182,15 +182,23 @@ class Recorder:
             watchlog.show("Could not refresh diagnostic status.", "WARNING")
 
     def refresh(self, temp, state):
-        with temp.open("xb") as output:
-            output.write(
-                encoded(dict(self.stats, state=state, timestamp=int(time.time()), kind="watch/1"))
-            )
+        info = None
+        output = temp.open("xb")
         try:
+            with output:
+                info = os.fstat(output.fileno())
+                output.write(
+                    encoded(
+                        dict(self.stats, state=state, timestamp=int(time.time()), kind="watch/1")
+                    )
+                )
+            require(os.path.samestat(info, ordinary(temp)), "changed status")
+            validate_status(temp)
             temp.replace(self.path)
-        except PermissionError:
-            temp.unlink()
-            watchlog.show("Could not refresh diagnostic status.", "WARNING")
+        finally:
+            # An interrupted publication must leave room for the final stopped status.
+            if info and os.path.lexists(temp) and os.path.samestat(info, ordinary(temp)):
+                temp.unlink()
 
     def frame(self, scope, ns):
         self.stats["frames"] += 1
