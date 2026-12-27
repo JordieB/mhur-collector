@@ -122,7 +122,7 @@ def operate(args, lock, doctor):
             lock(handle)
         except OSError:
             watchlog.show(
-                "Cannot acquire the writer lock. Stop tracking with Ctrl+C or wait for the other writer, then retry.",
+                "Cannot acquire the writer lock. Stop tracking with Ctrl+C or wait for the other writer, then retry. stage=storage reason=writer-busy",
                 "ERROR",
             )
             return 3

@@ -58,6 +58,55 @@ def outcome():
 
 # Map only known validation outcomes to reviewed text. Never print an exception.
 CHECKS = {
+    "archive protected": (
+        "archive",
+        "Storage is inside a protected archive. Choose a separate private location.",
+    ),
+    "direct local home required": (
+        "location",
+        "Use an absolute private location without parent traversal.",
+    ),
+    "local only": ("network", "Storage must be local. Select a private folder on this computer."),
+    "separate storage": (
+        "overlap",
+        "History and cache overlap. Check the per-user data and cache roots.",
+    ),
+    "bad backup": (
+        "diagnostic-backup",
+        "Backup integrity check failed. Preserve the original history and check disk health.",
+    ),
+    "log verification failed": (
+        "log-backup",
+        "Could not verify the previous log backup. Check access and available space.",
+    ),
+    "backup interrupted": (
+        "backup-interrupted",
+        "History backup interrupted. Close the other writer and try again.",
+    ),
+    "incomplete pending record": (
+        "pending-invalid",
+        "Pending write is incomplete. Preserve the queue and check the original installation.",
+    ),
+    "oversize pending record": (
+        "pending-large",
+        "A pending record is too large. Preserve the queue for inspection.",
+    ),
+    "foreign work": (
+        "cache-work",
+        "Unexpected diagnostic work file. Preserve the cache and verify ownership.",
+    ),
+    "foreign status": (
+        "cache-status",
+        "Unrecognized tracking status. Preserve the cache and verify its source.",
+    ),
+    "diagnostic limit": (
+        "cache-full",
+        "Temporary inputs exceed the quota. Stop tracking and review the cache.",
+    ),
+    "ambiguous occurrence": (
+        "match-conflict",
+        "Conflicting saved results. Preserve pending data and check the original profile.",
+    ),
     "invalid profile": (
         "alias",
         "Use a profile alias of 1-32 ASCII letters, digits, underscores or hyphens.",
@@ -177,6 +226,10 @@ def failure(exc):
     ):
         reason = "no-history"
         action = "Database not found. Use the same account and storage location as start."
+    if activity and reason == "parser" and activity.command == "start" and not activity.retained:
+        action = "Processing failed with no retained input. Check parser compatibility before restarting."
+    if stage == "persistence":
+        action += " Check pending writes before using reparse for the same profile."
     counts = (
         f" {activity.counts()}"
         if activity and (activity.frames or activity.recovered or activity.parsed)
