@@ -27,7 +27,8 @@ def test_retired_flag_is_private(tmp_path, flag):
     assert "--help" in response.stderr and "session=" in response.stderr
 
 
-def test_setup_locations(tmp_path, monkeypatch):
+def test_setup_locations(private_roots, monkeypatch):
+    tmp_path = private_roots
     from mhur_collector import storage
 
     import sys

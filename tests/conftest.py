@@ -17,3 +17,4 @@ def private_roots(tmp_path, monkeypatch):
         monkeypatch.setenv(key, str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    return tmp_path
