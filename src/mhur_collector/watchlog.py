@@ -56,6 +56,36 @@ def outcome():
     return f"stage={activity.stage} {result} {activity.counts()}"
 
 
+# Map only known validation outcomes to reviewed text. Never print an exception.
+CHECKS = {
+    "select an explicit history parent": (
+        "dual-store",
+        "Both legacy and current history exist. Set MHUR_LEGACY_PARENT to select the old store. "
+        "Keep both intact and see docs/history.md.",
+    ),
+    "history cannot live in Git": (
+        "repository",
+        "The storage folder is inside Git. Choose a private location outside the checkout.",
+    ),
+    "unsafe ancestor": (
+        "linked-folder",
+        "A folder link or junction blocks access. Use a direct local directory.",
+    ),
+    "shared queue marker": (
+        "shared-queue",
+        "The queue identity file is linked or shared. Stop writers and verify the original installation.",
+    ),
+    "bad queue installation": (
+        "queue-format",
+        "The queue identity file has the wrong length. Restore the matching data backup before retrying.",
+    ),
+    "unsupported history version": (
+        "schema-version",
+        "The history schema is unsupported. Use a compatible collector with this database.",
+    ),
+}
+
+
 def failure(exc):
     activity = current.get()
     stage = activity.stage if activity else "setup"
@@ -65,9 +95,14 @@ def failure(exc):
         "persistence": "Check available space and permissions. Run reparse after repairs.",
         "recovery": "Check pending writes and free space. Run reparse with the same profile.",
     }
-    action = guidance.get(stage, "Check free space, local access and setup.")
+    reason = "unexpected"
+    action = guidance.get(
+        stage, "See docs/history.md. Report the command, stage, reason and session."
+    )
+    if type(exc) is ValueError and len(exc.args) == 1 and type(exc.args[0]) is str:
+        reason, action = CHECKS.get(exc.args[0], (reason, action))
     counts = activity.counts() if activity else ""
-    return f"stage={stage} {category(exc)} {counts} {action}"
+    return f"stage={stage} reason={reason} {counts} {action}"
 
 
 def suffix():

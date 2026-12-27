@@ -47,7 +47,10 @@ def ordinary(path, directory=False):
                 info.st_uid == os.getuid() and not info.st_mode & 0o077, "private access required"
             )
     else:
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "unsafe storage object")
+        require(
+            stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+            "shared queue marker" if path.name == "queue.id" else "unsafe storage object",
+        )
     return info
 
 
