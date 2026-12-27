@@ -148,3 +148,47 @@ def test_private_usage_and_fallback(tmp_path, capsys, monkeypatch):
         message = result.out + result.err
         assert "reason=unexpected" in message and "Report" in message and "session=" in message
         assert "hidden_example" not in message and "Traceback" not in message
+
+
+@pytest.mark.parametrize("command", ["start", "history", "reparse", "clear-cache"])
+def test_profile_message(tmp_path, command):
+    result = installed(tmp_path, command, "--profile", "private.word")
+    message = result.stdout + result.stderr
+    assert result.returncode == 3
+    assert "reason=alias" in message and "1-32" in message
+    assert "private.word" not in message and "session=" in message
+
+
+@pytest.mark.parametrize("cause", ["not-folder", "sqlite-unreadable"])
+def test_preflight_files(tmp_path, cause):
+    root = tmp_path / "mhur-history"
+    if cause == "not-folder":
+        root.write_text("foreign")
+    else:
+        root.mkdir(mode=0o700)
+        (root / "history.sqlite").write_bytes(b"unknown")
+    for command in ("history", "reparse"):
+        result = installed(tmp_path, command)
+        assert result.returncode == 3
+        assert f"reason={cause}" in result.stderr and str(tmp_path) not in result.stderr
+
+
+@pytest.mark.parametrize("command", ["reparse", "clear-cache"])
+@pytest.mark.parametrize("fault", ["cache-foreign", "cache-checksum"])
+def test_cache_safety_advice(tmp_path, command, fault):
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    if fault == "cache-foreign":
+        (root / "unknown-secret").write_text("opaque")
+    else:
+        only = next(root.glob("*-*.json"))
+        only.write_bytes(b"private")
+    before = {p: p.read_bytes() for p in root.iterdir()}
+    result = installed(tmp_path, command, "--profile", "p")
+    assert result.returncode == 3
+    assert f"reason={fault}" in result.stderr
+    assert "preserve" in result.stderr.lower() and "unknown-secret" not in result.stderr
+    assert "Run reparse" not in result.stderr and "Traceback" not in result.stderr
+    assert all(path.read_bytes() == data for path, data in before.items())
