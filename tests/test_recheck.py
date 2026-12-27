@@ -53,7 +53,7 @@ def test_private_recheck_cli(tmp_path, capsys):
         weak = dict(expected, link=None, cards=[("unknown", None)] * 4, supported=False)
         history.save(db, "p", weak, "watch", 1)
 
-    args = ["reparse", "--local", str(tmp_path), "--profile"]
+    args = ["reparse", "--profile"]
     assert launch.run([*args, "other"]) == 0
     assert json.loads(capsys.readouterr().out)["results"] == []
     for _ in range(2):
@@ -74,7 +74,7 @@ def test_private_recheck_cli(tmp_path, capsys):
 def test_expired_observation_still_yields_machine_output(tmp_path, capsys, monkeypatch):
     from mhur_collector import cli as launch
 
-    args = ["reparse", "--local", str(tmp_path), "--profile", "p"]
+    args = ["reparse", "--profile", "p"]
     assert launch.run(args) == 0
     assert json.loads(capsys.readouterr().out)["results"] == []
     observe(tmp_path)

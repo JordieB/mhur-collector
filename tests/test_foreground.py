@@ -59,9 +59,7 @@ def scoped(tmp_path, monkeypatch):
 
 
 def start(root, *options):
-    return cli.run(
-        ["start", "--local", str(root), "--profile", "p", "--accept-owned-udp", *options]
-    )
+    return cli.run(["start", "--profile", "p", *options])
 
 
 @pytest.mark.parametrize("options", [[], ["--diagnostics"]])
@@ -75,7 +73,7 @@ def test_read_while_recording(tmp_path, scoped, options):
         assert match["cards"]["kos"] == ["own", 4]
         if options:
             for command in ("clear-cache", "reparse"):
-                blocked = installed(tmp_path, command, "--profile", "p", "--local", str(tmp_path))
+                blocked = installed(tmp_path, command, "--profile", "p")
                 assert blocked.returncode == 3
                 assert "writer lock" in blocked.stderr and "Ctrl+C" in blocked.stderr
                 assert "session=" in blocked.stderr and str(tmp_path) not in blocked.stderr
@@ -220,7 +218,7 @@ def test_recovery_reports_separately(tmp_path, scoped, capsys, monkeypatch):
         fault.setattr(history, "save", Mock(side_effect=OSError("secret-example")))
         assert start(tmp_path) == 3
     capsys.readouterr()
-    args = ["--profile", "hidden_name", "--local", str(tmp_path)]
+    args = ["--profile", "hidden_name"]
     assert cli.run(["reparse", *args]) == 0
     unrelated = capsys.readouterr()
     assert json.loads(unrelated.out)["results"] == []

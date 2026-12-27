@@ -111,9 +111,6 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
                 "start",
                 "--profile",
                 "p",
-                "--local",
-                str(tmp_path),
-                "--accept-owned-udp",
                 "--diagnostics",
             ]
         )
@@ -157,8 +154,8 @@ def test_watch_before_history_fault(tmp_path, monkeypatch, capsys):
             raise KeyboardInterrupt from None
 
     monkeypatch.setattr(watch, "time_ns", interrupt)
-    args = ["--profile", "p", "--local", str(tmp_path)]
-    assert launch.run(["start", *args, "--accept-owned-udp", "--diagnostics"]) == 0
+    args = ["--profile", "p"]
+    assert launch.run(["start", *args, "--diagnostics"]) == 0
     assert "Tracking stopped" in capsys.readouterr().out
     assert not list((home / "pending").iterdir())
     assert len(invoke(tmp_path, "history")["history"]) == 1
@@ -185,9 +182,6 @@ def test_lock_precedes_upgrade_and_log_reset(tmp_path, monkeypatch):
         "start",
         "--profile",
         "p",
-        "--local",
-        str(tmp_path),
-        "--accept-owned-udp",
         "--diagnostics",
     ]
     monkeypatch.setattr(mhur, "doctor", lambda: False)
@@ -217,9 +211,6 @@ def test_setup_failure(tmp_path, monkeypatch):
                 "start",
                 "--profile",
                 "p",
-                "--local",
-                str(tmp_path),
-                "--accept-owned-udp",
                 "--diagnostics",
             ]
         )
