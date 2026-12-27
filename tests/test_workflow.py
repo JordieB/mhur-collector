@@ -6,7 +6,18 @@ import sys
 from test_recheck import observe
 
 
-def installed(root, *args):
+def isolated(root):
+    return dict(
+        os.environ,
+        HOME=str(root),
+        LOCALAPPDATA=str(root),
+        USERPROFILE=str(root),
+        XDG_DATA_HOME=str(root / "data"),
+        XDG_CACHE_HOME=str(root / "cache"),
+    )
+
+
+def installed(root, *args, parent=None):
     binary = Path(sys.executable).with_name(
         "mhur-collector.exe" if os.name == "nt" else "mhur-collector"
     )
@@ -16,14 +27,7 @@ def installed(root, *args):
         capture_output=True,
         text=True,
         timeout=10,
-        env=dict(
-            os.environ,
-            HOME=str(root),
-            LOCALAPPDATA=str(root),
-            USERPROFILE=str(root),
-            XDG_DATA_HOME=str(root / "data"),
-            XDG_CACHE_HOME=str(root / "cache"),
-        ),
+        env=isolated(parent or root),
     )
 
 
@@ -31,7 +35,7 @@ def test_commands(tmp_path):
     result = installed(tmp_path, "--help")
     assert result.returncode == 0
     assert "{start,history,detail,reparse,clear-cache}" in result.stdout
-    assert installed(tmp_path, "start", "--profile", "p").returncode == 2
+    assert installed(tmp_path, "start", "--profile", "p", "--accept-owned-udp").returncode == 2
 
 
 def test_installed_recovery(tmp_path):
@@ -46,7 +50,7 @@ def test_installed_recovery(tmp_path):
         "detail",
     ):
         args = ["1"] if command == "detail" else []
-        result = installed(tmp_path, command, *args, "--profile", "p", "--local", str(tmp_path))
+        result = installed(tmp_path, command, *args, "--profile", "p")
         assert result.returncode == 0, result.stderr
         if command == "detail":
             assert "own" in result.stdout
@@ -72,7 +76,7 @@ def test_parser_fault(tmp_path, monkeypatch):
         with pytest.raises(RuntimeError):
             observe(tmp_path)
     assert list((tmp_path / "mhur-diagnostics").glob("*-*.json"))
-    result = installed(tmp_path, "reparse", "--profile", "p", "--local", str(tmp_path))
+    result = installed(tmp_path, "reparse", "--profile", "p")
     assert result.returncode == 0
     assert "completed" in result.stdout
 
@@ -89,7 +93,7 @@ def test_clear_selective(tmp_path):
     original = {p: p.read_bytes() for p in cache.iterdir()}
     extra = cache / "private.json"
     extra.write_bytes(b"foreign")
-    args = ["clear-cache", "--local", str(tmp_path), "--profile", "p"]
+    args = ["clear-cache", "--profile", "p"]
     assert installed(tmp_path, *args).returncode == 3
     assert all(p.read_bytes() == blob for p, blob in original.items())
     assert extra.read_bytes() == b"foreign"
@@ -122,16 +126,13 @@ def test_platforms(tmp_path, monkeypatch):
 
 def test_clear_without_installation(tmp_path):
     root = tmp_path / "absent"
-    result = installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(root))
+    result = installed(tmp_path, "clear-cache", "--profile", "p", parent=root)
     assert result.returncode == 0
     assert not root.exists()
     cache = root / "mhur-diagnostics"
     cache.mkdir(mode=0o700, parents=True)
     for _ in range(2):
-        assert (
-            installed(tmp_path, "clear-cache", "--profile", "p", "--local", str(root)).returncode
-            == 0
-        )
+        assert installed(tmp_path, "clear-cache", "--profile", "p", parent=root).returncode == 0
         assert list(root.iterdir()) == [cache]
 
 
@@ -146,7 +147,7 @@ def test_protected_copies_and_links(tmp_path):
     pending.write_bytes(b"synthetic pending")
     backup.write_bytes(b"synthetic backup")
     snapshot = {f: f.read_bytes() for f in home.rglob("*") if f.is_file()}
-    args = ["clear-cache", "--local", str(tmp_path), "--profile", "p"]
+    args = ["clear-cache", "--profile", "p"]
     (record,) = cache.glob("*-*.json")
     alias = cache / "shared"
     alias.hardlink_to(record)
@@ -204,11 +205,11 @@ def test_default_storage_keeps_data(tmp_path):
     (fixture / "mhur-diagnostics").rename(cache)
     for _ in range(2):
         assert installed(tmp_path, "reparse", *args).returncode == 0
-    before = installed(tmp_path, "history", *args)
+    before = installed(tmp_path, "history", "--json", *args)
     assert len(json.loads(before.stdout)["history"]) == 1
     for _ in range(2):
         assert installed(tmp_path, "clear-cache", *args).returncode == 0
-    assert installed(tmp_path, "history", *args).stdout == before.stdout
+    assert installed(tmp_path, "history", "--json", *args).stdout == before.stdout
     assert not list(cache.glob("*-*.json"))
     assert storage.locations(tmp_path) == (tmp_path / "mhur-history", tmp_path / "mhur-diagnostics")
 

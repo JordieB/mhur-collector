@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 from test_import import session
+from test_workflow import isolated
 
 
 def output(root, *commands):
@@ -16,11 +17,10 @@ def output(root, *commands):
             "-m",
             "mhur_collector",
             *commands,
-            "--local",
-            str(root),
             "--profile",
             "p",
         ],
+        env=isolated(root),
         capture_output=True,
         text=True,
         timeout=8,
@@ -30,7 +30,8 @@ def output(root, *commands):
 
 
 def invoke(root, *commands):
-    result = json.loads(output(root, *commands))
+    options = ["--json"] if commands[0] in ("history", "detail") else []
+    result = json.loads(output(root, *commands, *options))
     assert isinstance(result, dict)
     return result
 
@@ -102,14 +103,14 @@ def test_interrupted_adapter_retries_from_disk(tmp_path, monkeypatch, capsys):
     )
     stamps = iter([t0, t1])
     monkeypatch.setattr(watch, "time_ns", lambda: next(stamps))
-    args = ["--profile", "p", "--local", str(tmp_path)]
+    args = ["--profile", "p"]
 
     def fail(*args):
         raise OSError("simulated write fault")
 
     with monkeypatch.context() as fault:
         fault.setattr(history, "save", fail)
-        assert launch.run(["start", "--accept-owned-udp", *args]) == 3
+        assert launch.run(["start", *args]) == 3
     output_log = capsys.readouterr()
     assert "ERROR" in output_log.out and not output_log.err
     debug = (tmp_path / "mhur-history" / "watch-debug.log").read_text()
@@ -168,7 +169,7 @@ def test_watch_checks_and_stop(tmp_path, monkeypatch, capsys):
     from mhur_collector import mhur
     from mhur_collector import watch
 
-    args = ["start", "--accept-owned-udp", "--profile", "privatealias", "--local", str(tmp_path)]
+    args = ["start", "--profile", "privatealias"]
     monkeypatch.setattr(mhur.capture, "supported_shutdown", lambda: False)
     assert launch.run(args) == 3
     path = tmp_path / "mhur-history" / "watch-debug.log"

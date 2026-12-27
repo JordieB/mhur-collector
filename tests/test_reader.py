@@ -11,6 +11,7 @@ import pytest
 from mhur_collector import history
 from test_example import example
 from test_player import invoke
+from test_workflow import isolated
 
 
 def failure(root, *args, alias="private_alias"):
@@ -22,11 +23,10 @@ def failure(root, *args, alias="private_alias"):
             "-m",
             "mhur_collector",
             *args,
-            "--local",
-            str(root),
             "--profile",
             alias,
         ],
+        env=isolated(root),
         capture_output=True,
         text=True,
         timeout=10,
@@ -127,7 +127,7 @@ def test_inaccessible_database(tmp_path, monkeypatch, capsys):
         raise PermissionError("synthetic private text")
 
     monkeypatch.setattr(outbox, "validate_reader", denied)
-    assert launch.run(["history", "--local", str(tmp_path), "--profile", "p"]) == 3
+    assert launch.run(["history", "--profile", "p"]) == 3
     error = capsys.readouterr().err
     assert "account" in error and "synthetic" not in error
 
