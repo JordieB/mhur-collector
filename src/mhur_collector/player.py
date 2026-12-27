@@ -140,7 +140,14 @@ def operate(args, lock, doctor):
     outbox.prepare(home)
     with (home / "writer.lock").open("a+b") as handle, ExitStack() as stack:
         handle.seek(0)
-        lock(handle)
+        try:
+            lock(handle)
+        except OSError:
+            watchlog.show(
+                "Cannot acquire the writer lock. Stop tracking with Ctrl+C or wait for the other writer, then retry.",
+                "ERROR",
+            )
+            return 3
         if args.command == "clear-cache":
             from mhur_collector import recheck
 
