@@ -2,6 +2,9 @@
 
 from collections import deque
 import struct
+import json
+import ipaddress
+from mhur_collector import settings
 import subprocess
 import threading
 from time import monotonic, time_ns
@@ -90,8 +93,58 @@ class Feed:
         self.close()
 
 
+def discover(mode):
+    script = r"""
+    $ErrorActionPreference='Stop'
+    $g=@(Get-Process -Name MHUR)
+    if ($g.Count -ne 1) {throw 'identity'}
+    $ips=@(Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred)
+    $devices=@(foreach ($a in (Get-NetAdapter -Physical | Where-Object Status -eq Up)) {
+      if ($a.InterfaceType -notin 6,71) {continue}
+      $i=@($ips | Where-Object InterfaceIndex -eq $a.ifIndex)
+      if ($i.Count -eq 1) {
+        [pscustomobject]@{adapter=$a.InterfaceGuid.ToString();index=$a.ifIndex
+          ip=$i[0].IPAddress;kind=[int]$a.InterfaceType}
+      }
+    })
+    [pscustomobject]@{pid=$g[0].Id;started=$g[0].StartTime.ToFileTimeUtc().ToString()
+      devices=$devices} | ConvertTo-Json -Depth 3 -Compress
+    """
+    data = json.loads(
+        subprocess.check_output(
+            [
+                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ],
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+    )
+    kind = settings.ADAPTERS[mode]
+    devices = []
+    for device in data.pop("devices"):
+        ip = ipaddress.IPv4Address(device["ip"])
+        if ip.is_private and not (ip.is_loopback or ip.is_unspecified or ip.is_link_local):
+            if device["kind"] in (6, 71) and kind in (None, device["kind"]):
+                devices.append(dict(data, **device))
+    require(devices and (mode == "auto" or len(devices) == 1), "adapter selection")
+    matches = []
+    for device in devices:
+        meta = adapter.resolve(device)
+        ports, _ = adapter.scope(meta)
+        if ports:
+            matches.append((meta, ports))
+    require(matches, "no exclusive UDP sockets")
+    require(len(matches) == 1, "adapter selection")
+    return matches[0]
+
+
 def snapshot(meta):
-    meta = meta or adapter.identity()
+    if isinstance(meta, str):
+        return discover(meta)
     ports, _ = adapter.scope(meta)
     require(ports, "no exclusive UDP sockets")
     return meta, ports
