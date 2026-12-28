@@ -259,7 +259,10 @@ def follow(profile, queue, wait, recorder=None, mode="wi-fi"):
             if recorder:
                 recorder.update("waiting")
             watchlog.debug(f"waiting for game: {cause}")
-            if status != "idle":
+            waiting = "idle"
+            if exc.args in (("adapter selection",), ("game identity changed",)):
+                waiting = exc.args[0]
+            if status != waiting:
                 reason, hint = "game-ready", "Open the game and check scoped UDP access."
                 if isinstance(exc, PermissionError):
                     reason, hint = "game-access", "Check permission to read game ownership."
@@ -280,7 +283,7 @@ def follow(profile, queue, wait, recorder=None, mode="wi-fi"):
                 watchlog.show(
                     f"Waiting for the game. {hint} Press Ctrl+C to stop. stage=recording reason={reason}"
                 )
-                status = "idle"
+                status = waiting
                 warned_at = None
         else:
             queue.check_space()

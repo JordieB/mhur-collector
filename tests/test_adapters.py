@@ -105,3 +105,18 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
             monkeypatch.setattr(watch.adapter, "limited", lambda _: (image, stamp))
             with pytest.raises(ValueError):
                 watch.snapshot(saved)
+
+
+def test_waiting_advice_tracks_settings_errors(monkeypatch, capsys):
+    from unittest.mock import Mock
+    from subprocess import CalledProcessError
+
+    missing = CalledProcessError(1, "hidden")
+    ambiguous = ValueError("adapter selection")
+    changed = ValueError("game identity changed")
+    attempts = [missing, ambiguous, ambiguous, changed, changed, missing]
+    monkeypatch.setattr(watch, "snapshot", Mock(side_effect=attempts))
+    watch.follow("p", object(), Mock(side_effect=[True] * 5 + [False]))
+    text = capsys.readouterr().out
+    assert text.count("--adapter") == text.count("--steam-base") == 1
+    assert text.count("reason=game-ready") == 2 and "hidden" not in text
