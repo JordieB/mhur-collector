@@ -39,7 +39,7 @@ def test_physical_selection(windows):
     assert watch.snapshot("wi-fi")[0]["index"] == 1
 
 
-@pytest.mark.parametrize("mode", ["Ethernet", "auto"])
+@pytest.mark.parametrize("mode", ["Ethernet", "auto", pytest.param(None, id="fresh-ethernet-only")])
 def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     from mhur_collector import mhur, player, settings
     from test_workflow import installed
@@ -47,10 +47,15 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     from pathlib import PureWindowsPath
 
     base = r"D:\Steam Library"
-    assert installed(tmp_path, "settings", "--steam-base", base, "--adapter", mode).returncode == 0
+    if mode:
+        assert (
+            installed(tmp_path, "settings", "--steam-base", base, "--adapter", mode).returncode == 0
+        )
+    else:
+        base = settings.STEAM
     expected = str(PureWindowsPath(base) / settings.SUFFIX)
     default = watch.adapter.GAME
-    result = dict(pid=7, started="10", devices=[wifi, lan])
+    result = dict(pid=7, started="10", devices=[wifi, lan] if mode else [lan])
     ps = Mock(return_value=json.dumps(result).encode())
     monkeypatch.setattr(watch.subprocess, "check_output", ps)
     monkeypatch.setattr(mhur, "doctor", lambda: True)
@@ -96,6 +101,8 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     assert command[2].endswith(str(lan["adapter"]) + "}")
     assert lan["ip"] in command[7] and "3333" in command[7] and wifi["ip"] not in command[7]
     assert base not in str(ps.call_args) and base not in capsys.readouterr().out
+    if mode is None:
+        return
     assert watch.adapter.GAME == default
     assert str(PureWindowsPath(settings.STEAM) / settings.SUFFIX) == default
     with watch.installation(base):
@@ -115,8 +122,10 @@ def test_waiting_advice_tracks_settings_errors(monkeypatch, capsys):
     ambiguous = ValueError("adapter selection")
     changed = ValueError("game identity changed")
     attempts = [missing, ambiguous, ambiguous, changed, changed, missing]
-    monkeypatch.setattr(watch, "snapshot", Mock(side_effect=attempts))
+    probe = Mock(side_effect=attempts)
+    monkeypatch.setattr(watch, "snapshot", probe)
     watch.follow("p", object(), Mock(side_effect=[True] * 5 + [False]))
+    assert probe.call_args.args == ("auto",)
     text = capsys.readouterr().out
     assert text.count("--adapter") == text.count("--steam-base") == 1
     assert text.count("reason=game-ready") == 2 and "hidden" not in text

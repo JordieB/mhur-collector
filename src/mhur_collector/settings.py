@@ -14,6 +14,7 @@ from mhur_collector.durable_capture import GAME
 _IMAGE = PureWindowsPath(GAME)
 STEAM = str(next(parent.parent for parent in _IMAGE.parents if parent.name == "steamapps"))
 SUFFIX = _IMAGE.relative_to(STEAM)
+DEFAULT_ADAPTER = "auto"
 ADAPTERS = {"wi-fi": 71, "ethernet": 6, "auto": None}
 
 
@@ -39,7 +40,7 @@ def unique_keys(pairs):
 def read(home):
     path = home / "settings.json"
     if not os.path.lexists(path):
-        return dict(steam_base=STEAM, adapter="wi-fi")
+        return dict(steam_base=STEAM, adapter=DEFAULT_ADAPTER)
     require(outbox.ordinary(path).st_size <= 32768, "settings size")
     data = json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
     require(isinstance(data, dict) and data.keys() == {"steam_base", "adapter"}, "settings shape")

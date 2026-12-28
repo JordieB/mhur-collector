@@ -16,7 +16,7 @@ Expect four completed matches, three own cards, two positive matches, one negati
 
 Open PowerShell in the checkout and enter the [play shell](../README.md#installation). Check `mhur-collector settings` before starting. Use the local Steam library root. The collector appends `steamapps\common\My Hero Ultra Rumble\HerovsGame\Binaries\Win64\MHUR.exe` and verifies the image and process start time on each ownership check. The settings file is `settings.json` in your data folder. The path appears in settings output, so keep it private.
 
-Wi-Fi and Ethernet each require a single active physical adapter of the chosen type with one preferred private IPv4 address. Windows can rename the adapter. To let the collector select a device using exclusive game sockets, run `mhur-collector settings --adapter auto`. A socket bound to all addresses can match several adapters. If more than one qualifies, the collector waits. Stop with Ctrl+C, select Wi-Fi or Ethernet explicitly and restart. The collector opens one adapter and rechecks its index, GUID, IP and game ownership throughout the session.
+Wi-Fi and Ethernet each require a single active physical adapter of the chosen type with one preferred private IPv4 address. Windows can rename the adapter. The default `auto` mode selects one device using exclusive game sockets. To replace a saved adapter choice while keeping your library, run `mhur-collector settings --adapter auto`. A socket bound to all addresses can match several adapters. If more than one qualifies, the collector waits. Stop with Ctrl+C, select Wi-Fi or Ethernet explicitly and restart. The collector opens one adapter and rechecks its index, GUID, IP and game ownership throughout the session.
 
 ## Start a session
 

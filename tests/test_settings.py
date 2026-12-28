@@ -22,7 +22,10 @@ def test_persistent_settings(tmp_path):
         return result.stdout
 
     default = run()
-    assert r"C:\Program Files (x86)\Steam" in default and "Wi-Fi" in default
+    assert r"C:\Program Files (x86)\Steam" in default and "Adapter: auto" in default
+    assert "Adapter: auto" in run("--steam-base", r"D:\Steam Library")
+    assert "Wi-Fi" in run("--adapter", "Wi-Fi")
+    assert "Wi-Fi" in run() and r"D:\Steam Library" in run()
     assert "Ethernet" in run("--adapter", "eThErNeT")
     assert "Ethernet" in run("--steam-base", r"D:\Steam Library")
     assert r"D:\Steam Library" in run("--adapter", "auto")

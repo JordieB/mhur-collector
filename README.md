@@ -27,14 +27,14 @@ After updating the checkout, exit the shell and run `hatch env remove play` to d
 
 ## Set up recording
 
-In the activated shell, run `mhur-collector settings` to see the current Steam library and adapter. These settings apply to every profile in this store. Stop tracking before changing them. The defaults are `C:\Program Files (x86)\Steam` and Wi-Fi.
+In the activated shell, run `mhur-collector settings` to see the current Steam library and adapter. These settings apply to every profile in this store. Stop tracking before changing them. The defaults are `C:\Program Files (x86)\Steam` and automatic adapter selection (`auto`).
 
 ```powershell
 mhur-collector settings --steam-base "D:\SteamLibrary"
 mhur-collector settings --adapter Ethernet
 ```
 
-Use the local drive folder containing `steamapps`. The collector checks the running process against the fixed game path inside that library. Settings accept `Wi-Fi`, `Ethernet` and `auto` in any letter case. For automatic selection, run `mhur-collector settings --adapter auto`. To restore both defaults, run `mhur-collector settings --reset`. See [adapter selection and setup](docs/history.md#choose-a-network-adapter).
+Use the local drive folder containing `steamapps`. The collector checks the running process against the fixed game path inside that library. Settings accept `Wi-Fi`, `Ethernet` and `auto` in any letter case. Existing installations keep their saved adapter. Run `mhur-collector settings --adapter auto` to switch back to automatic selection and keep your Steam library. To restore both defaults, run `mhur-collector settings --reset`. See [adapter selection and setup](docs/history.md#choose-a-network-adapter).
 
 ## Track and review matches
 

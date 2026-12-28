@@ -221,7 +221,7 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
             return "ownership changed"
 
 
-def follow(profile, queue, wait, recorder=None, mode="wi-fi"):
+def follow(profile, queue, wait, recorder=None, mode=settings.DEFAULT_ADAPTER):
     last_game = None
     activity = watchlog.current.get()
 
