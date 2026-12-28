@@ -37,3 +37,39 @@ def test_physical_selection(windows):
     with pytest.raises(ValueError):
         watch.snapshot("auto")
     assert watch.snapshot("wi-fi")[0]["index"] == 1
+
+
+@pytest.mark.parametrize("mode", ["Ethernet", "auto"])
+def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
+    from mhur_collector import mhur, player, settings
+    from test_workflow import installed
+    from unittest.mock import Mock
+    from pathlib import PureWindowsPath
+
+    base = r"D:\Steam Library"
+    assert installed(tmp_path, "settings", "--steam-base", base, "--adapter", mode).returncode == 0
+    expected = str(PureWindowsPath(base) / settings.SUFFIX)
+    default = watch.adapter.GAME
+    result = dict(pid=7, started="10", devices=[wifi, lan])
+    ps = Mock(return_value=json.dumps(result).encode())
+    monkeypatch.setattr(watch.subprocess, "check_output", ps)
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(player.time, "sleep", Mock(side_effect=KeyboardInterrupt))
+    monkeypatch.setattr(watch.adapter, "limited", lambda _: (expected, "10"))
+    monkeypatch.setattr(watch.adapter, "endpoints", lambda: [(2, lan["ip"], 3333, 7, 12)])
+    monkeypatch.setattr(watch.adapter, "current", watch.adapter.resolve)
+
+    class Api:
+        def GetExtendedTcpTable(self, *args):
+            return 0
+
+    monkeypatch.setattr(watch.adapter.ct, "windll", Mock(iphlpapi=Api()), raising=False)
+    opened = Mock(side_effect=KeyboardInterrupt)
+    monkeypatch.setattr(watch.Feed, "__enter__", lambda feed: opened(feed.command))
+    assert mhur.main(["start"]) == 0
+    opened.assert_called_once()
+    command = opened.call_args.args[0]
+    assert command[2].endswith(lan["adapter"] + "}")
+    assert lan["ip"] in command[7] and "3333" in command[7] and wifi["ip"] not in command[7]
+    assert base not in str(ps.call_args) and base not in capsys.readouterr().out
+    assert watch.adapter.GAME == default

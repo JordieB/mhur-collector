@@ -170,6 +170,10 @@ def operate(args, lock, doctor):
             watchlog.show(f"Reparse finished. observations={total} {activity.counts()}")
             print(json.dumps(replay, allow_nan=False))
             return 0
+        try:
+            preferences = settings.read(home)
+        except (ValueError, TypeError, OSError) as exc:
+            raise ReadError("Check settings file access or run settings --reset.") from exc
         session = (
             diagnostics.session(home, cache, queue.owner, args.profile)
             if args.diagnostics
@@ -188,7 +192,14 @@ def operate(args, lock, doctor):
                     recorder.failed = True
                 return 3
             watchlog.debug("Startup checks passed")
-            watch.follow(args.profile, queue, lambda delay: time.sleep(delay) is None, recorder)
+            with watch.installation(preferences["steam_base"]):
+                watch.follow(
+                    args.profile,
+                    queue,
+                    lambda delay: time.sleep(delay) is None,
+                    recorder,
+                    preferences["adapter"],
+                )
             watchlog.show(f"Tracking stopped. {watchlog.outcome()}")
     return 0
 

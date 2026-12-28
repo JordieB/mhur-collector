@@ -1,6 +1,8 @@
 """Scoped Windows adapter. Bound the native stream, send no packets and save no bytes."""
 
 from collections import deque
+from contextlib import contextmanager
+from pathlib import PureWindowsPath
 import struct
 import json
 import ipaddress
@@ -91,6 +93,18 @@ class Feed:
 
     def __exit__(self, *exc):
         self.close()
+
+
+@contextmanager
+def installation(base):
+    # One foreground session holds the writer lock. The backend checks this
+    # exact image both on discovery and during every subsequent scope sample.
+    original = adapter.GAME
+    try:
+        adapter.GAME = str(PureWindowsPath(base) / settings.SUFFIX)
+        yield
+    finally:
+        adapter.GAME = original
 
 
 def discover(mode):
@@ -207,7 +221,7 @@ def epoch(meta, ports, feed, wait, emit, recorder=None):
             return "ownership changed"
 
 
-def follow(profile, queue, wait, recorder=None):
+def follow(profile, queue, wait, recorder=None, mode="wi-fi"):
     last_game = None
     activity = watchlog.current.get()
 
@@ -235,7 +249,7 @@ def follow(profile, queue, wait, recorder=None):
         if activity:
             activity.stage = "recording"
         try:
-            meta, ports = snapshot(None)
+            meta, ports = snapshot(mode)
         except (ValueError, OSError, subprocess.SubprocessError, KeyError) as exc:
             cause = (
                 "no exclusive socket"
@@ -251,6 +265,16 @@ def follow(profile, queue, wait, recorder=None):
                     reason, hint = "game-access", "Check permission to read game ownership."
                 elif isinstance(exc, FileNotFoundError):
                     reason, hint = "game-tools", "Check the required Windows system tools."
+                elif exc.args == ("adapter selection",):
+                    reason, hint = (
+                        "adapter",
+                        "Check the active adapter with mhur-collector settings. Select one with --adapter.",
+                    )
+                elif exc.args == ("game identity changed",):
+                    reason, hint = (
+                        "game-path",
+                        "Check the Steam library with mhur-collector settings --steam-base.",
+                    )
                 elif cause == "no exclusive socket":
                     reason, hint = "game-socket", "Wait for a dedicated game connection."
                 watchlog.show(
