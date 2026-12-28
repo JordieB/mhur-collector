@@ -4,9 +4,13 @@ Use MHUR Collector to save your personal match results locally and review them o
 
 Install [Hatch](https://hatch.pypa.io/) and CPython 3.14. You can read saved results and run recovery commands without recording tools.
 
-Recording requires Windows x64, CPython 3.14.11 x64 and the Steam release of My Hero Ultra Rumble. Install [Wireshark 4.6.10 for Windows x64](https://www.wireshark.org/download/win64/all-versions/) with Dumpcap and [Npcap](https://npcap.com/). The installer bundles Npcap 1.89. Startup checks for `C:\Windows\System32\Npcap\wpcap.dll` without checking the Npcap version. You can leave the Wireshark GUI closed and omit TShark. See the [Windows installer guide](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallWinInstall.html) and [release checksums](https://www.wireshark.org/download/SIGNATURES-4.6.10.txt).
+### Windows recording
 
-Before recording, the collector verifies the SHA-256 of `C:\Program Files\Wireshark\dumpcap.exe` against the pinned value in `durable_capture.PIN`. A mismatch stops recording.
+- Use Windows x64 with CPython 3.14.11 x64 and the Steam release of My Hero Ultra Rumble.
+- Install [Wireshark 4.6.10 for Windows x64](https://www.wireshark.org/download/win64/all-versions/) with Dumpcap. The collector verifies the SHA-256 of `C:\Program Files\Wireshark\dumpcap.exe` against `durable_capture.PIN` before recording. A mismatch stops startup. You can leave the GUI closed and omit TShark.
+- Include [Npcap](https://npcap.com/) in the installer. It bundles version 1.89. The collector checks for `C:\Windows\System32\Npcap\wpcap.dll` without enforcing a version.
+
+See the [Windows installer guide](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallWinInstall.html) and [release checksums](https://www.wireshark.org/download/SIGNATURES-4.6.10.txt).
 
 The project is licensed under [AGPL-3.0-only](LICENSE). Third-party software retains its own license terms.
 
@@ -30,7 +34,7 @@ mhur-collector settings --steam-base "D:\SteamLibrary"
 mhur-collector settings --adapter Ethernet
 ```
 
-Use the local drive folder containing `steamapps`. The collector checks the running process against the fixed game path inside that library. Settings accept `Wi-Fi`, `Ethernet` and `auto` in any letter case. To restore both defaults, run `mhur-collector settings --reset`. See [adapter selection and setup](docs/history.md#choose-a-network-adapter).
+Use the local drive folder containing `steamapps`. The collector checks the running process against the fixed game path inside that library. Settings accept `Wi-Fi`, `Ethernet` and `auto` in any letter case. For automatic selection, run `mhur-collector settings --adapter auto`. To restore both defaults, run `mhur-collector settings --reset`. See [adapter selection and setup](docs/history.md#choose-a-network-adapter).
 
 ## Track and review matches
 

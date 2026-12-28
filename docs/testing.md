@@ -1,5 +1,3 @@
-# Automated checks
-
 Use the [Hatch environment and checks](../README.md#development) from the checkout. These cases belong to the existing pytest suite. Each reference below gives a module under [tests](../tests) and a test function.
 
 ## Installed commands
@@ -14,6 +12,19 @@ Use the [Hatch environment and checks](../README.md#development) from the checko
 | `detail` selects the right ID, field reasons and personal cards                                                             | `test_player.py` • `test_away_from_sources`. `test_reader.py` • `test_missing_empty_and_invalid`. `test_history.py` • `test_rating_missing_reasons`  |
 | `reparse` verifies evidence, handles expiry and upgrades a saved observation without duplicate matches                      | `test_recheck.py` • `test_private_recheck_cli`, `test_expired_observation_still_yields_machine_output`, `test_repeated_seals_report_one_observation` |
 | `clear-cache` respects ownership and preserves other profiles, backups, pending writes and saved data                       | `test_workflow.py` • `test_clear_selective`, `test_protected_copies_and_links`, `test_clear_without_installation`                                    |
+
+## Recording settings and ranked evidence
+
+- `test_settings.py` covers per-user defaults, persistence through separate installed processes, reset conflicts, malformed storage, atomic replacement failures and invalid Windows paths. `test_foreground.py` checks writer exclusion during recording.
+- `test_adapters.py` checks physical interface types, explicit and automatic choices, ambiguity and waiting advice. `test_saved_selection_reaches_filter` exercises saved preferences through `start`, simulated Windows metadata, ownership checks and the generated single-device filter. The feed stops before opening any device.
+- `test_history.py` checks gains, losses, zero, missing values and rejected totals in `test_rank_evidence` and `test_unchecked_ranked_total`. `test_foreground.py` checks the rank fields through automatic saves, installed readers and replay after interruption.
+
+To check the installed player wheel from the checkout, use a fresh play environment outside the development shell. Expect help for six commands and a successful assertion that the development tools and synthetic helpers are absent.
+
+```powershell
+hatch run play:mhur-collector --help
+hatch run play:python -c 'from importlib.util import find_spec; assert all(find_spec(name) is None for name in ("pytest", "mhur_collector.demo", "mhur_collector.match_export"))'
+```
 
 ## Persistence and recovery
 
@@ -42,7 +53,7 @@ Native Windows process shutdown, Npcap operation, actual game compatibility and 
 
 ## Command defaults and troubleshooting
 
-- `test_foreground.py` • `test_bare_commands` covers the default alias across all five commands, the plain readers and opt-in JSON. `test_actionable_result_errors` distinguishes parsing and save failures.
+- `test_foreground.py` • `test_bare_commands` covers the default alias across the five profile commands, the plain readers and opt-in JSON. `test_actionable_result_errors` distinguishes parsing and save failures.
 - `test_simple_commands.py` • `test_public_flags`, `test_retired_flag_is_private`, `test_argument_classification` and `test_retired_start_flag_advice` check exact option sets and help without reflecting private input.
 - `test_setup_locations`, `test_setup_storage_failures`, `test_preflight_files` and `test_storage_alias_override` cover existing stores, storage boundaries and reader errors. `test_bare_start_checks_dependencies` uses fake Windows prerequisites.
 - `test_profile_message`, `test_cache_safety_advice`, `test_bad_status`, `test_disk_full_before_open` and `test_orphaned_diagnostics` check private failure messages and protected cache contents.

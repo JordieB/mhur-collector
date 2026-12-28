@@ -1,8 +1,8 @@
-All match commands default to profile `p1`. To use a different account, add the same `--profile` value to each match command. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
+All match commands default to profile `p1`. To use a different account, add the same `--profile` value to each match command. Run the collector commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
 
 ## Try four synthetic matches
 
-With Hatch and CPython 3.14 installed, run the example from the checkout. It creates a temporary database, imports synthetic packets twice, removes the temporary inputs and reads the result from another process. Closing the example removes the temporary database. It never opens a game or adapter.
+Run this development example from the checkout outside the play shell. Hatch installs the development tools on first use. It creates a temporary database, imports synthetic packets twice, removes the temporary inputs and reads the result from another process. Closing the example removes the temporary database. It never opens a game or adapter.
 
 ```powershell
 
@@ -28,7 +28,7 @@ mhur-collector start
 
 ```
 
-“Waiting” appears once while the watcher looks for your game and checks that only the game owns the connection. “Tracking started” or “Tracking resumed” means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. Each supported result is saved automatically during tracking. A repeated observation can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
+"Waiting" appears when setup advice changes while the watcher looks for your game and checks that only the game owns the connection. "Tracking started" or "Tracking resumed" means the watcher has opened the feed. A gap can lose an incomplete result. The watcher reconnects automatically and repeats the same warning at most once every 30 seconds during rapid retries. Each supported result is saved automatically during tracking. A repeated observation can update an existing match. Press Ctrl+C in the same window to stop. Wait for shutdown before changing accounts.
 
 For troubleshooting, look in the local history folder at `watch-debug.log`. The watcher starts a fresh log after taking the writer lock and starts over at 1 MiB. The latest entries stay on disk after shutdown. They include local times, setup checks, connection changes and error categories. They omit names, IDs, paths, addresses, scores and packet data. Keep the file private. Tracking can continue if the log is unavailable.
 
