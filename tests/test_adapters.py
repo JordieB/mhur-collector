@@ -57,9 +57,33 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     monkeypatch.setattr(player.time, "sleep", Mock(side_effect=KeyboardInterrupt))
     monkeypatch.setattr(watch.adapter, "limited", lambda _: (expected, "10"))
     monkeypatch.setattr(watch.adapter, "endpoints", lambda: [(2, lan["ip"], 3333, 7, 12)])
-    monkeypatch.setattr(watch.adapter, "current", watch.adapter.resolve)
+    from uuid import UUID
+    from struct import pack_into
+    from ipaddress import IPv4Address
 
     class Api:
+        index = 0
+
+        def ConvertInterfaceIndexToLuid(self, index, ptr):
+            self.index = index
+            return 0
+
+        def ConvertInterfaceLuidToGuid(self, ptr, guid):
+            guid.raw = UUID(str([wifi, lan][self.index - 1]["adapter"])).bytes_le
+            return 0
+
+        def GetIpAddrTable(self, buf, *args):
+            pack_into("<I", buf, 0, 2)
+            for offset, device in enumerate([wifi, lan]):
+                pack_into(
+                    "<4sI",
+                    buf,
+                    4 + 24 * offset,
+                    IPv4Address(str(device["ip"])).packed,
+                    device["index"],
+                )
+            return 0
+
         def GetExtendedTcpTable(self, *args):
             return 0
 
@@ -69,7 +93,15 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     assert mhur.main(["start"]) == 0
     opened.assert_called_once()
     command = opened.call_args.args[0]
-    assert command[2].endswith(lan["adapter"] + "}")
+    assert command[2].endswith(str(lan["adapter"]) + "}")
     assert lan["ip"] in command[7] and "3333" in command[7] and wifi["ip"] not in command[7]
     assert base not in str(ps.call_args) and base not in capsys.readouterr().out
     assert watch.adapter.GAME == default
+    assert str(PureWindowsPath(settings.STEAM) / settings.SUFFIX) == default
+    with watch.installation(base):
+        saved = dict(lan, pid=7, started="10")
+        assert watch.snapshot(saved)[1] == {3333: 12}
+        for image, stamp in [(default, "10"), (expected + ".other", "10"), (expected, "11")]:
+            monkeypatch.setattr(watch.adapter, "limited", lambda _: (image, stamp))
+            with pytest.raises(ValueError):
+                watch.snapshot(saved)
