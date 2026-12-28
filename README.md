@@ -1,31 +1,36 @@
-# MHUR Collector
-
-An unofficial local collector and offline parser for MHUR personal match results.
+Use MHUR Collector to save your personal match results locally and review them offline.
 
 ## Requirements
 
-Use CPython 3.14.11 on Windows x64 for recording. The supported game installation and Wi-Fi adapter must match the configuration in `src/mhur_collector/durable_capture.py`. The recorder checks the pinned Wireshark dumpcap executable and requires Npcap. See [Wireshark](https://www.wireshark.org/) and [Npcap](https://npcap.com/) for installation and license information.
+Install [Hatch](https://hatch.pypa.io/) and CPython 3.14. You can read saved results and run recovery commands without recording tools.
+
+Recording requires Windows x64, CPython 3.14.11 x64 and the Steam release of My Hero Ultra Rumble. Install [Wireshark 4.6.10 for Windows x64](https://www.wireshark.org/download/win64/all-versions/) with Dumpcap and [Npcap](https://npcap.com/). The installer bundles Npcap 1.89. Startup checks for `C:\Windows\System32\Npcap\wpcap.dll` without checking the Npcap version. You can leave the Wireshark GUI closed and omit TShark. See the [Windows installer guide](https://www.wireshark.org/docs/wsug_html_chunked/ChBuildInstallWinInstall.html) and [release checksums](https://www.wireshark.org/download/SIGNATURES-4.6.10.txt).
+
+Before recording, the collector verifies the SHA-256 of `C:\Program Files\Wireshark\dumpcap.exe` against the pinned value in `durable_capture.PIN`. A mismatch stops recording.
 
 The project is licensed under [AGPL-3.0-only](LICENSE). Third-party software retains its own license terms.
 
 ## Installation
 
-Install Hatch, open PowerShell in the checkout and run the following.
+Open PowerShell in the checkout. The first command installs the collector without development tools. Check that help lists six commands.
 
 ```powershell
-hatch env create
-hatch run mhur-collector --help
+hatch run play:mhur-collector --help
+hatch shell play
 ```
+
+After updating the checkout, exit the shell and run `hatch env remove play` to discard the old installation. Repeat the installation commands to load the updated code. Hatch keeps your history and settings outside this environment.
 
 ## Set up recording
 
-Run `hatch run mhur-collector settings` to see the current Steam library and adapter. These settings apply to every profile in this store. Stop tracking before changing them. The defaults are `C:\Program Files (x86)\Steam` and Wi-Fi.
+In the activated shell, run `mhur-collector settings` to see the current Steam library and adapter. These settings apply to every profile in this store. Stop tracking before changing them. The defaults are `C:\Program Files (x86)\Steam` and Wi-Fi.
 
 ```powershell
-hatch run mhur-collector settings --steam-base "D:\SteamLibrary"
-hatch run mhur-collector settings --adapter Ethernet
-hatch run mhur-collector settings --reset
+mhur-collector settings --steam-base "D:\SteamLibrary"
+mhur-collector settings --adapter Ethernet
 ```
+
+Use the local drive folder containing `steamapps`. The collector checks the running process against the fixed game path inside that library. Settings accept `Wi-Fi`, `Ethernet` and `auto` in any letter case. To restore both defaults, run `mhur-collector settings --reset`. See [adapter selection and setup](docs/history.md#choose-a-network-adapter).
 
 ## Track and review matches
 
@@ -34,18 +39,12 @@ Running `start` confirms you have permission to observe the local game’s owned
 Press Ctrl+C in the same terminal and wait for tracking and processing to stop. Shutdown closes the feed. No worker runs after exit.
 
 ```powershell
-hatch run mhur-collector start
-```
-
-To use shorter commands from this same Hatch environment, enter `hatch shell` in the checkout. Inside that shell run the following as needed.
-
-```powershell
 mhur-collector start
 mhur-collector history
 mhur-collector detail 1
 ```
 
-Replace `1` with an ID from history. Add `--json` to either reader for machine output. To separate accounts, add the same `--profile` alias to every command. To retain private result inputs for recovery, add `--diagnostics` to start. The collector keeps transient packets in memory by default.
+Replace `1` with an ID from history. Add `--json` to either reader for machine output. To separate accounts, add the same `--profile` alias to every match command. To retain private result inputs for recovery, add `--diagnostics` to start. The collector keeps transient packets in memory by default.
 
 ## Recover results
 
@@ -60,7 +59,7 @@ Windows stores results in `%LOCALAPPDATA%\MHURCollector\data` and temporary inpu
 
 ## Development
 
-See the [automated checks](docs/testing.md) for synthetic coverage and the limits of offline verification.
+Run these from the checkout outside the play shell. Hatch installs the pinned quality tools in the default environment. See the [automated checks](docs/testing.md) for synthetic coverage and the limits of offline verification.
 
 ```powershell
 hatch run test

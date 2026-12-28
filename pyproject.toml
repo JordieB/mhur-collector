@@ -12,6 +12,11 @@ license = "AGPL-3.0-only"
 [project.scripts]
 mhur-collector = "mhur_collector.cli:main"
 
+[tool.hatch.envs.play]
+template = "play"
+python = "3.14"
+dev-mode = false
+
 [tool.hatch.envs.default]
 python = "3.14"
 skip-install = false
@@ -47,3 +52,4 @@ show_missing = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mhur_collector"]
+exclude = ["src/mhur_collector/demo.py", "src/mhur_collector/match_export.py"]

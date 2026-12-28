@@ -1,4 +1,4 @@
-All commands default to profile `p1`. To use a different account, add the same `--profile` value to each command. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
+All match commands default to profile `p1`. To use a different account, add the same `--profile` value to each match command. Run these commands in the activated Hatch environment described in the [README](../README.md#installation). Choose a nickname like `p1` with up to 32 ASCII letters, digits, underscores or hyphens. Avoid real names and game IDs.
 
 ## Try four synthetic matches
 
@@ -11,6 +11,12 @@ hatch run python -B tests/test_example.py
 ```
 
 Expect four completed matches, three own cards, two positive matches, one negative and one unknown. The resolved appearance rate is 2/3 and coverage is 3/4.
+
+## Choose a network adapter
+
+Open PowerShell in the checkout and enter the [play shell](../README.md#installation). Check `mhur-collector settings` before starting. Use the local Steam library root. The collector appends `steamapps\common\My Hero Ultra Rumble\HerovsGame\Binaries\Win64\MHUR.exe` and verifies the image and process start time on each ownership check. The settings file is `settings.json` in your data folder. The path appears in settings output, so keep it private.
+
+Wi-Fi and Ethernet each require a single active physical adapter of the chosen type with one preferred private IPv4 address. Windows can rename the adapter. To let the collector select a device using exclusive game sockets, run `mhur-collector settings --adapter auto`. A socket bound to all addresses can match several adapters. If more than one qualifies, the collector waits. Stop with Ctrl+C, select Wi-Fi or Ethernet explicitly and restart. The collector opens one adapter and rechecks its index, GUID, IP and game ownership throughout the session.
 
 ## Start a session
 
@@ -85,7 +91,7 @@ The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning ma
 
 Start with the first error. Read `stage` and `reason`. If setup fails before the first setup check, inspect storage first. The collector can reject unsafe storage before checking the game.
 
-- If PowerShell cannot find the command, use `hatch run mhur-collector --help` from the checkout. For a usage error, ask for help on the command, for example `mhur-collector start --help`.
+- If PowerShell cannot find the command, use `hatch run play:mhur-collector --help` from the checkout. For a usage error, ask for help on the command, for example `mhur-collector start --help`.
 - A runtime, recorder or library error identifies a failed [prerequisite](../README.md#requirements). Check that component before restarting. Keep executable verification enabled.
 - If the collector waits, check that the game is running and has an exclusive connection. Keep the existing scope checks in place.
 - For a writer lock, press Ctrl+C in the tracking terminal and wait for shutdown. For SQLite contention, let the transaction finish.
