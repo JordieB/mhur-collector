@@ -24,6 +24,7 @@ def steam_base(value):
     require(
         ".." not in path.parts and "." not in value.replace("/", "\\").split("\\"), "steam base"
     )
+    require(path.suffix.lower() != ".exe", "steam base")
     return str(path)
 
 

@@ -38,3 +38,33 @@ def test_bad_base(tmp_path, bad):
     result = installed(tmp_path, "settings", "--steam-base", bad)
     assert result.returncode and bad not in result.stderr and not result.stdout
     assert "steam-base" in result.stderr
+
+
+@pytest.mark.parametrize("bad", [r"C:\other.exe", r"C:\fork:extra", r"C:\NUL", "", "D:/a/./b"])
+def test_reject_nonlibrary_paths(tmp_path, bad):
+    result = installed(tmp_path, "settings", "--steam-base", bad)
+    assert result.returncode == 2 and not result.stdout
+
+
+def test_corrupt_file_and_reset(tmp_path, monkeypatch, capsys):
+    from mhur_collector import storage, mhur
+
+    home = storage.locations()[0]
+    assert mhur.main(["settings", "--adapter", "Ethernet"]) == 0
+    path = home / "settings.json"
+    old = path.read_bytes()
+    from mhur_collector import settings
+    from unittest.mock import Mock
+
+    with monkeypatch.context() as failure:
+        failure.setattr(settings.os, "replace", Mock(side_effect=OSError("private-example")))
+        assert mhur.main(["settings", "--adapter", "auto"]) == 3
+        assert path.read_bytes() == old
+    path.write_bytes(b"private-example")
+    for command in ("settings", "start"):
+        outcome = installed(tmp_path, command)
+        assert outcome.returncode == 3 and "settings --reset" in outcome.stderr + outcome.stdout
+        assert "private-example" not in outcome.stderr + outcome.stdout
+    assert "private-example" not in capsys.readouterr().err
+    assert installed(tmp_path, "settings", "--reset").returncode == 0
+    assert not path.exists()
