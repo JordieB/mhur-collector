@@ -1,0 +1,67 @@
+"""Per-user recording preferences stored alongside match history."""
+
+import json
+import ntpath
+import os
+import re
+import tempfile
+from pathlib import Path, PureWindowsPath
+
+from mhur_collector import outbox
+from mhur_collector.framing import require
+
+STEAM = r"C:\Program Files (x86)\Steam"
+SUFFIX = r"steamapps\common\My Hero Ultra Rumble\HerovsGame\Binaries\Win64\MHUR.exe"
+ADAPTERS = {"wi-fi": 71, "ethernet": 6, "auto": None}
+
+
+def steam_base(value):
+    if not isinstance(value, str) or not re.match(r"^[A-Za-z]:[\\/]", value):
+        raise ValueError("steam base")
+    if len(value) > 4096 or not value.isprintable() or ntpath.isreserved(value[2:]):
+        raise ValueError("steam base")
+    path = PureWindowsPath(value)
+    require(
+        ".." not in path.parts and "." not in value.replace("/", "\\").split("\\"), "steam base"
+    )
+    return str(path)
+
+
+def read(home):
+    path = home / "settings.json"
+    if not os.path.lexists(path):
+        return dict(steam_base=STEAM, adapter="wi-fi")
+    require(outbox.ordinary(path).st_size <= 32768, "settings size")
+    data = json.loads(path.read_bytes())
+    require(isinstance(data, dict) and data.keys() == {"steam_base", "adapter"}, "settings shape")
+    require(isinstance(data["adapter"], str) and data["adapter"] in ADAPTERS, "adapter")
+    data["steam_base"] = steam_base(data["steam_base"])
+    return data
+
+
+def configure(home, args):
+    path = home / "settings.json"
+    if args.reset and (args.steam_base or args.adapter):
+        raise ValueError("reset conflict")
+    if args.reset:
+        if os.path.lexists(path):
+            outbox.ordinary(path)
+            path.unlink()
+    data = read(home)
+    if args.steam_base or args.adapter:
+        if args.steam_base:
+            data["steam_base"] = args.steam_base
+        if args.adapter:
+            data["adapter"] = args.adapter
+        temp = tempfile.NamedTemporaryFile(dir=home, delete=False)
+        try:
+            with temp:
+                temp.write(json.dumps(data, ensure_ascii=False).encode())
+                temp.flush()
+                os.fsync(temp.fileno())
+            os.replace(temp.name, path)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+    print("Steam base:", data["steam_base"])
+    print("Adapter:", data["adapter"])
+    return 0
