@@ -9,9 +9,11 @@ from pathlib import Path, PureWindowsPath
 
 from mhur_collector import outbox
 from mhur_collector.framing import require
+from mhur_collector.durable_capture import GAME
 
-STEAM = r"C:\Program Files (x86)\Steam"
-SUFFIX = r"steamapps\common\My Hero Ultra Rumble\HerovsGame\Binaries\Win64\MHUR.exe"
+_IMAGE = PureWindowsPath(GAME)
+STEAM = str(next(parent.parent for parent in _IMAGE.parents if parent.name == "steamapps"))
+SUFFIX = _IMAGE.relative_to(STEAM)
 ADAPTERS = {"wi-fi": 71, "ethernet": 6, "auto": None}
 
 
