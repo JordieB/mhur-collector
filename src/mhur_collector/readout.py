@@ -59,6 +59,11 @@ def display(result, args):
         )
     for game in result.get("history", [result] if args.command == "detail" else []):
         print("#", game["id"], utc(game["ns"]), game["quality"], game["eligibility"])
+        delta = game["fields"]["ranked_points_delta"]["value"]
+        if game["is_rank"]:
+            print(f"  Ranked | Net RP {delta:+d}")
+        else:
+            print("  Mode unknown | Net RP unknown")
         for key, (state, score) in game["cards"].items():
             print(" ", key, state, score if score is not None else "")
         if args.command == "detail":

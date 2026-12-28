@@ -123,6 +123,7 @@ def apply(root, queue, profile):
             if activity:
                 activity.committed += 1
                 activity.stage = "processing"
+            item.update(history.rank_evidence(match["values"]["ranked_points_delta"]))
             item.update(status="completed", id=game, values=match["values"], cards=match["cards"])
         results.append(item)
     return dict(results=results, parser=2)

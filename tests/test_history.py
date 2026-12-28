@@ -136,3 +136,15 @@ def test_enrichment_parser_receipts(tmp_path):
             (2,),
             (2,),
         ]
+
+
+@pytest.mark.parametrize("delta", [23, 0, -15, None])
+def test_rank_evidence(tmp_path, delta):
+    match = sample()
+    match["values"]["ranked_points_delta"] = delta
+    with closing(history.open_db(tmp_path / "db")) as db:
+        history.save(db, "p", match, "watch")
+        (row,) = history.report(db, "p")["history"]
+        assert row["is_rank"] is (True if delta is not None else None)
+        assert row["rank_basis"] == ("ranked_points_delta" if delta is not None else "unknown")
+        assert row["fields"]["ranked_points_delta"]["value"] == delta

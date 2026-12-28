@@ -72,6 +72,7 @@ def test_read_while_recording(tmp_path, scoped, options):
         (match,) = invoke(tmp_path, "history")["history"]
         assert invoke(tmp_path, "detail", str(match["id"])) == match
         assert match["cards"]["kos"] == ["own", 4]
+        assert match["is_rank"] is True and match["rank_basis"] == "ranked_points_delta"
         if options:
             for command in ("clear-cache", "reparse"):
                 blocked = installed(tmp_path, command, "--profile", "p")
@@ -110,6 +111,7 @@ def test_stop_in_parser_preserves_input(tmp_path, scoped, monkeypatch):
     for _ in range(2):
         (result,) = invoke(tmp_path, "reparse")["results"]
         assert result["status"] == "completed"
+        assert result["is_rank"] is True
         assert path.read_bytes() == before
     assert len(invoke(tmp_path, "history")["history"]) == 1
 
@@ -285,6 +287,7 @@ def test_bare_commands(tmp_path, scoped, capsys):
     for command in (["history"], ["detail", key]):
         output = installed(tmp_path, *command)
         assert output.returncode == 0 and "own 4" in output.stdout
+        assert "Ranked | Net RP +20" in output.stdout
         assert not output.stdout.lstrip().startswith("{")
     assert json.loads(installed(tmp_path, "reparse").stdout)["results"] == []
     assert json.loads(installed(tmp_path, "clear-cache").stdout)["cleared"] == 0

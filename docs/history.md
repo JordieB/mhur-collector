@@ -47,7 +47,7 @@ mhur-collector detail 1 --json
 
 ```
 
-Choose a match ID from `history`. Both readers use plain text by default. For `detail`, supply the ID and the same profile to read that match. Add `--json` to either reader for machine output with metric units and reasons for missing values. The final message packet supplies event time. Preserve the sign of the ranked change.
+Choose a match ID from `history`. Both readers use plain text by default. For `detail`, supply the ID and the same profile to read that match. Add `--json` to either reader for machine output with metric units and reasons for missing values. The final message packet supplies event time. Net RP shows the signed change after entry cost. A validated change, including zero or a loss, sets `is_rank` to true with `rank_basis` set to `ranked_points_delta`. Without that evidence the mode stays unknown (`null`), even when placement or Last Phase cards are available. The same rule applies to existing records and completed reparse observations.
 
 Only the tested eight-row ranked layout is eligible for Last Phase analysis. The four categories are Damage, K.O., Recovered and Rescued. The default summary combines them. One confirmed own card resolves a positive match. All selected outcomes must resolve without an own card to count a negative. Other eligible matches stay unknown. Unsupported layouts have unknown eligibility. Earlier phases are excluded.
 

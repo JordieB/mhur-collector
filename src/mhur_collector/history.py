@@ -142,6 +142,12 @@ def validate(profile, data, source):
             require(score is None, "unexpected score")
 
 
+def rank_evidence(delta):
+    if delta is None:
+        return dict(is_rank=None, rank_basis="unknown")
+    return dict(is_rank=True, rank_basis="ranked_points_delta")
+
+
 def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
     require(category is None or category in CATEGORIES, "category")
     require(0 <= since < until <= 2**63 - 1, "time range")
@@ -168,6 +174,7 @@ def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
                     ns=ns,
                     quality=quality,
                     fields=fields,
+                    **rank_evidence(fields["ranked_points_delta"]["value"]),
                     cards=outcomes,
                     basis=basis,
                     parser=parser,
