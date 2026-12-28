@@ -23,7 +23,7 @@ To check the installed player wheel from the checkout, use a fresh play environm
 
 ```powershell
 hatch run play:mhur-collector --help
-hatch run play:python -c 'from importlib.util import find_spec; assert all(find_spec(name) is None for name in ("pytest", "mhur_collector.demo", "mhur_collector.match_export"))'
+hatch run play:python -c 'from importlib.util import find_spec; assert all(find_spec(name) is None for name in ("pytest", "mhur_collector.demo", "mhur_collector.match_export", "mhur_collector.imports"))'
 ```
 
 ## Persistence and recovery
