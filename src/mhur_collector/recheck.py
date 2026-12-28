@@ -114,7 +114,7 @@ def apply(root, queue, profile):
             }:
                 reason = "invalid result structure"
             match, issues = None, [reason]
-        item = dict(status="abstained", issues=issues)
+        item: dict = dict(status="abstained", issues=issues)
         if match:
             if activity:
                 activity.parsed += 1
