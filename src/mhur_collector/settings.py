@@ -30,12 +30,18 @@ def steam_base(value):
     return str(path)
 
 
+def unique_keys(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate settings")
+    return result
+
+
 def read(home):
     path = home / "settings.json"
     if not os.path.lexists(path):
         return dict(steam_base=STEAM, adapter="wi-fi")
     require(outbox.ordinary(path).st_size <= 32768, "settings size")
-    data = json.loads(path.read_bytes())
+    data = json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
     require(isinstance(data, dict) and data.keys() == {"steam_base", "adapter"}, "settings shape")
     require(isinstance(data["adapter"], str) and data["adapter"] in ADAPTERS, "adapter")
     data["steam_base"] = steam_base(data["steam_base"])

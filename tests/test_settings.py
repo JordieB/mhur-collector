@@ -68,3 +68,20 @@ def test_corrupt_file_and_reset(tmp_path, monkeypatch, capsys):
     assert "private-example" not in capsys.readouterr().err
     assert installed(tmp_path, "settings", "--reset").returncode == 0
     assert not path.exists()
+
+
+def test_bad_file_stops_before_diagnostics(tmp_path, monkeypatch):
+    from mhur_collector import storage, mhur
+    from unittest.mock import Mock
+
+    home = storage.locations()[0]
+    assert mhur.main(["settings", "--adapter", "Ethernet"]) == 0
+    (home / "settings.json").write_text(
+        '{"adapter":"auto","adapter":"wi-fi","steam_base":"D:/Library"}'
+    )
+    preflight = Mock(return_value=False)
+    monkeypatch.setattr(mhur, "doctor", preflight)
+    assert mhur.main(["start", "--diagnostics"]) == 3
+    preflight.assert_not_called()
+    assert not list(home.glob("before-*"))
+    assert not (home / "history.sqlite").exists()

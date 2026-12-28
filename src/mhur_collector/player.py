@@ -137,6 +137,12 @@ def operate(args, lock, doctor):
                 "ERROR",
             )
             return 3
+        preferences = {}
+        if args.command == "start":
+            try:
+                preferences = settings.read(home)
+            except (ValueError, TypeError, OSError) as exc:
+                raise ReadError("Check settings file access or run settings --reset.") from exc
         if args.command == "settings":
             try:
                 return settings.configure(home, args)
@@ -170,10 +176,6 @@ def operate(args, lock, doctor):
             watchlog.show(f"Reparse finished. observations={total} {activity.counts()}")
             print(json.dumps(replay, allow_nan=False))
             return 0
-        try:
-            preferences = settings.read(home)
-        except (ValueError, TypeError, OSError) as exc:
-            raise ReadError("Check settings file access or run settings --reset.") from exc
         session = (
             diagnostics.session(home, cache, queue.owner, args.profile)
             if args.diagnostics
