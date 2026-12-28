@@ -74,8 +74,9 @@ def test_read_while_recording(tmp_path, scoped, options):
         assert match["cards"]["kos"] == ["own", 4]
         assert match["is_rank"] is True and match["rank_basis"] == "ranked_points_delta"
         if options:
-            for command in ("clear-cache", "reparse"):
-                blocked = installed(tmp_path, command, "--profile", "p")
+            for command in ("clear-cache", "reparse", "settings"):
+                flags = ["--reset"] if command == "settings" else ["--profile", "p"]
+                blocked = installed(tmp_path, command, *flags)
                 assert blocked.returncode == 3
                 assert "writer lock" in blocked.stderr and "Ctrl+C" in blocked.stderr
                 assert "session=" in blocked.stderr and str(tmp_path) not in blocked.stderr

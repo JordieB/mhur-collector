@@ -139,7 +139,7 @@ def test_enrichment_parser_receipts(tmp_path):
 
 
 @pytest.mark.parametrize("delta", [23, 0, -15, None])
-def test_rank_evidence(tmp_path, delta):
+def test_rank_evidence(tmp_path, delta, capsys):
     match = sample()
     match["values"]["ranked_points_delta"] = delta
     with closing(history.open_db(tmp_path / "db")) as db:
@@ -148,3 +148,27 @@ def test_rank_evidence(tmp_path, delta):
         assert row["is_rank"] is (True if delta is not None else None)
         assert row["rank_basis"] == ("ranked_points_delta" if delta is not None else "unknown")
         assert row["fields"]["ranked_points_delta"]["value"] == delta
+        from argparse import Namespace
+        from mhur_collector import readout
+
+        args = Namespace(profile="p", command="detail", from_ns=0, until_ns=2**63 - 1, category=None)
+        readout.display(row, args)
+        label = f"Ranked | Net RP {delta:+d}" if delta is not None else "Mode unknown | Net RP unknown"
+        assert label in capsys.readouterr().out
+
+
+def test_unchecked_ranked_total(tmp_path):
+    from test_board import pair, message
+    from mhur_collector.occurrence import completion
+    from mhur_collector.leaderboard import put
+
+    parts, x, n, p, rank, _, _ = pair(message())
+    assert isinstance(p, int) and isinstance(rank, list)
+    altered = put(x, p + 128 * len(rank) + 32, 32, 999)
+    match = completion(parts, altered, n)
+    assert match and match["values"]["ranked_points_delta"] is None
+    with closing(history.open_db(tmp_path / "db")) as db:
+        history.save(db, "p", dict(match, stream="f" * 64, at=100), "watch")
+        (row,) = history.report(db, "p")["history"]
+        assert row["is_rank"] is None and row["rank_basis"] == "unknown"
+        assert row["fields"]["ranked_points_delta"]["reason"] == "unchecked"
