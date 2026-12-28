@@ -151,9 +151,13 @@ def test_rank_evidence(tmp_path, delta, capsys):
         from argparse import Namespace
         from mhur_collector import readout
 
-        args = Namespace(profile="p", command="detail", from_ns=0, until_ns=2**63 - 1, category=None)
+        args = Namespace(
+            profile="p", command="detail", from_ns=0, until_ns=2**63 - 1, category=None
+        )
         readout.display(row, args)
-        label = f"Ranked | Net RP {delta:+d}" if delta is not None else "Mode unknown | Net RP unknown"
+        label = (
+            f"Ranked | Net RP {delta:+d}" if delta is not None else "Mode unknown | Net RP unknown"
+        )
         assert label in capsys.readouterr().out
 
 

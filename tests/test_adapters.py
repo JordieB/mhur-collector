@@ -13,7 +13,7 @@ def windows(monkeypatch):
     def install(devices, bindings):
         result = dict(pid=7, started="10", devices=devices)
         monkeypatch.setattr(
-            watch.subprocess, "check_output", lambda *a, **kw: json.dumps(result).encode()
+            watch.subprocess, "check_output", lambda *a, **_kw: json.dumps(result).encode()
         )
         monkeypatch.setattr(watch.adapter, "limited", lambda _: (watch.adapter.GAME, "10"))
         monkeypatch.setattr(
@@ -64,11 +64,11 @@ def test_saved_selection_reaches_filter(tmp_path, monkeypatch, mode, capsys):
     class Api:
         index = 0
 
-        def ConvertInterfaceIndexToLuid(self, index, ptr):
+        def ConvertInterfaceIndexToLuid(self, index, _ptr):
             self.index = index
             return 0
 
-        def ConvertInterfaceLuidToGuid(self, ptr, guid):
+        def ConvertInterfaceLuidToGuid(self, _ptr, guid):
             guid.raw = UUID(str([wifi, lan][self.index - 1]["adapter"])).bytes_le
             return 0
 
