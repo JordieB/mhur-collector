@@ -63,5 +63,5 @@ def configure(home, args):
         finally:
             Path(temp.name).unlink(missing_ok=True)
     print("Steam base:", data["steam_base"])
-    print("Adapter:", data["adapter"])
+    print("Adapter:", {"wi-fi": "Wi-Fi", "ethernet": "Ethernet", "auto": "auto"}[data["adapter"]])
     return 0

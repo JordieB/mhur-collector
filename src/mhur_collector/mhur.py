@@ -82,6 +82,8 @@ class PublicParser(argparse.ArgumentParser):
         elif "argument --profile:" in message:
             reason = "profile"
             remedy = "Supply a local alias after --profile. See --help."
+        if self.prog.endswith(" settings"):
+            remedy = "Use --steam-base with a local drive path and --adapter Wi-Fi, Ethernet or auto. See settings --help."
         if reason == "option" and self.prog.endswith(" start"):
             remedy = "Check start --help. Use mhur-collector start for standard tracking."
         with watchlog.invocation("arguments"):

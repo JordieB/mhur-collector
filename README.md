@@ -17,6 +17,16 @@ hatch env create
 hatch run mhur-collector --help
 ```
 
+## Set up recording
+
+Run `hatch run mhur-collector settings` to see the current Steam library and adapter. These settings apply to every profile in this store. Stop tracking before changing them. The defaults are `C:\Program Files (x86)\Steam` and Wi-Fi.
+
+```powershell
+hatch run mhur-collector settings --steam-base "D:\SteamLibrary"
+hatch run mhur-collector settings --adapter Ethernet
+hatch run mhur-collector settings --reset
+```
+
 ## Track and review matches
 
 Running `start` confirms you have permission to observe the local game’s owned UDP traffic for this session. The default profile is `p1`. The collector checks setup and tracks in the foreground. While tracking, the collector processes supported inputs and saves results automatically. A saved or updated result is ready to read in history.

@@ -5,7 +5,7 @@ import json
 import os
 import re
 import time
-from mhur_collector import outbox
+from mhur_collector import outbox, settings
 from mhur_collector import storage
 from mhur_collector import watch
 from mhur_collector import watchlog
@@ -41,6 +41,14 @@ def register(sub):
                 action="store_true",
                 help="temporarily retain private result bodies",
             )
+
+    config = sub.add_parser("settings", allow_abbrev=False, help="Show or save recording settings.")
+    config.add_argument("--steam-base", type=settings.steam_base, help="local Steam library root")
+    config.add_argument("--adapter", type=str.lower, choices=settings.ADAPTERS)
+    config.add_argument("--reset", action="store_true", help="restore both defaults")
+    config.set_defaults(
+        profile="p1", local=None, pending_bytes=1048576, pending_seconds=86400, diagnostics=False
+    )
 
 
 class ReadError(ValueError):
@@ -129,6 +137,11 @@ def operate(args, lock, doctor):
                 "ERROR",
             )
             return 3
+        if args.command == "settings":
+            try:
+                return settings.configure(home, args)
+            except (ValueError, TypeError, OSError) as exc:
+                raise ReadError("Check settings file access or run settings --reset.") from exc
         if args.command == "clear-cache":
             from mhur_collector import recheck
 

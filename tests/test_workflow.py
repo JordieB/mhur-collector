@@ -39,7 +39,7 @@ def installed(root, *args, parent=None, legacy=None):
 def test_commands(tmp_path):
     result = installed(tmp_path, "--help")
     assert result.returncode == 0
-    assert "{start,history,detail,reparse,clear-cache}" in result.stdout
+    assert "{start,history,detail,reparse,clear-cache,settings}" in result.stdout
     assert installed(tmp_path, "start", "--profile", "p", "--accept-owned-udp").returncode == 2
 
 
