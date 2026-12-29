@@ -81,3 +81,74 @@ def test_strong_fee_survives_weaker_replay(tmp_path):
         row = history.report(db, "p")["history"][0]
         assert row["rank_basis"] == "ranked_entry_cost"
         assert "nonnegative_entry_cost" not in row["rank_failures"]
+
+
+def test_invalid_rank_metadata_rejected(tmp_path):
+    match = changed_rank(total=999)
+    assert match
+    match.update(stream="f" * 64, at=100)
+    with closing(history.open_db(tmp_path / "db")) as db:
+        for change in (
+            {"rank_failures": ["unexpected text"]},
+            {"rank_basis": "ranked_entry_cost", "rank_failures": ["missing_entry_cost"]},
+            {"rank_basis": "ranked_entry_cost", "rank_failures": []},
+        ):
+            with pytest.raises(ValueError):
+                history.save(db, "p", dict(match, **change), "watch")
+        assert not db.execute("select * from matches").fetchall()
+
+
+def test_installed_readers_separate_personal_and_cards(tmp_path):
+    from test_player import invoke, output
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    match = changed_rank(total=999)
+    assert match
+    match.update(stream="f" * 64, at=100)
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        game = history.save(db, "p", match, "watch")
+    listing = invoke(tmp_path, "history")
+    detail = invoke(tmp_path, "detail", str(game))
+    assert listing["history"][0] == detail
+    for command in (("history",), ("detail", str(game))):
+        shown = output(tmp_path, *command)
+        assert "Personal stats" in shown and "Last Phase leaderboard cards" in shown
+        assert "Damage 123" in shown and "K.O.: own 4" in shown
+        assert "Ranked (entry cost) | Net RP unknown (ranked sum mismatch)" in shown
+
+
+def test_unknown_positive_rank_row_keeps_independent_fee(monkeypatch):
+    from mhur_collector import board, occurrence, results_v3
+
+    ranked = [
+        (1, 19, 2),
+        (2, 1, 2),
+        (5, 6, 3),
+        (6, 8, 1),
+        (7, 7, 1),
+        (8, 1, 1),
+        (105, 1, -13),
+        (106, 1, 2),
+    ]
+    rating = [(1, 19.0, 2), (5, 1.0, 1), (2, 1.0, 1), (4, 8.0, 2)]
+    parts = [(1, 0, 0, 4000, 0)]
+    first, last = 16, 1800
+    word = put(0, first + 128 * len(ranked) + 32, 32, sum(row[2] for row in ranked) % (1 << 32))
+    candidate = (parts, word, 4000, first, ranked, last, rating)
+    parsed = results_v3.extract(*candidate)
+    assert parsed["values"]["ranked_points_delta"] is None
+    assert parsed["rank_basis"] == "ranked_entry_cost"
+    assert parsed["rank_failures"] == ["unknown_ranked_key"]
+    monkeypatch.setattr(results_v3, "pairs", lambda *_: [candidate])
+    monkeypatch.setattr(
+        board, "evaluate", lambda *args, **kwargs: (None, [("unknown", None)] * 4, False)
+    )
+    match = occurrence.completion(parts, word, 4000)
+    assert match and match["link"] is None and match["rank_basis"] == "ranked_entry_cost"
+    for fee in ((105, 0, -13), (105, 1, 0)):
+        malformed = (*ranked[:6], fee, ranked[-1])
+        assert (
+            results_v3.extract(parts, word, 4000, first, malformed, last, rating)["rank_basis"]
+            == "unknown"
+        )
