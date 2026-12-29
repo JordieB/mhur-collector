@@ -225,6 +225,8 @@ class Recorder:
                 linked=bool(match["link"]),
                 supported=match["supported"],
                 unchecked=match["unchecked"],
+                rank_basis=match["rank_basis"],
+                rank_failures=match["rank_failures"],
             )
         # Publish verified predictions before retiring the pending copy.
         try:

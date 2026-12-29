@@ -138,19 +138,26 @@ def extract(parts, x, n, p, rank, q, rating):
         reasons["place"] = "unchecked ranked sum or missing/invalid place"
     cost = set(a) & {104, 105}
     failures = []
+    failure_codes = []
     if not balanced:
         failures.append("ranked row sum mismatch")
+        failure_codes.append("ranked_sum_mismatch")
     if not cost:
         failures.append("missing entry cost")
+        failure_codes.append("missing_entry_cost")
     if len(cost) > 1:
         failures.append("conflicting entry costs")
+        failure_codes.append("conflicting_entry_costs")
     if 105 in cost:
         if a[105] != 1:
             failures.append("105 invalid unit")
+            failure_codes.append("invalid_entry_unit")
         if any(key == 105 and points >= 0 for key, _, points in rank):
             failures.append("105 nonnegative points")
+            failure_codes.append("nonnegative_entry_cost")
     for key in sorted(a.keys() - {1, 2, 5, 6, 7, 8, 9, 10, 104, 105}):
         failures.append(f"unknown ranked key {key}")
+        failure_codes.append("unknown_ranked_key")
     if not failures:
         values["ranked_points_delta"] = delta
         source["ranked_points_delta"] = dict(
@@ -158,6 +165,18 @@ def extract(parts, x, n, p, rank, q, rating):
         )
     else:
         reasons["ranked_points_delta"] = ", ".join(failures)
+    fee = [row for row in rank if row[0] in (104, 105)]
+    unknown_negative = any(
+        key not in {1, 2, 5, 6, 7, 8, 9, 10, 104, 105} and points < 0 for key, _, points in rank
+    )
+    independent_fee = len(fee) == 1 and fee[0][1] == 1 and fee[0][2] < 0 and not unknown_negative
+    rank_basis = (
+        "ranked_points_delta"
+        if values["ranked_points_delta"] is not None
+        else "ranked_entry_cost"
+        if independent_fee
+        else "unknown"
+    )
     for k, label in old.LABELS.items():
         if k not in b:
             reasons[label] = f"Rating key {k} absent. No count inferred."
@@ -183,6 +202,8 @@ def extract(parts, x, n, p, rank, q, rating):
     return dict(
         entry_cost_present=len(cost) == 1,
         rank_sum_checked=balanced,
+        rank_basis=rank_basis,
+        rank_failures=sorted(set(failure_codes)) if failures else [],
         values=values,
         source=source,
         reasons=reasons,

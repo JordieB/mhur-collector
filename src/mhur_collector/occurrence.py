@@ -25,7 +25,13 @@ def completion(parts, x, n, note=None, issues=None):
         if fields["place"] is not None or link:
             valid.append(
                 dict(
-                    values=fields, link=link, cards=cards, supported=supported, unchecked=unchecked
+                    values=fields,
+                    link=link,
+                    cards=cards,
+                    supported=supported,
+                    unchecked=unchecked,
+                    rank_basis=parsed["rank_basis"],
+                    rank_failures=parsed["rank_failures"],
                 )
             )
     if len(valid) == 1:
