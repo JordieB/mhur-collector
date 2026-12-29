@@ -88,6 +88,18 @@ select
     end as units
 from fields;
 """,
+    """alter table matches add column rank_basis text not null default 'unknown'
+check (rank_basis in ('unknown', 'ranked_entry_cost'));
+
+create table rank_failures (
+    game integer not null references matches (id),
+    code text not null check (code in (
+        'ranked_sum_mismatch', 'missing_entry_cost', 'conflicting_entry_costs',
+        'invalid_entry_unit', 'nonnegative_entry_cost', 'unknown_ranked_key'
+    )),
+    primary key (game, code)
+) strict;
+""",
 ]
 
 

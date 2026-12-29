@@ -91,3 +91,28 @@ CHECK_PROFILE = """select
 from profiles
 where profile = ? or proof = ?
 """
+
+GET_RANK_BASIS = """select rank_basis from matches
+where id = ?
+"""
+
+GET_RANK_FAILURES = """select code from rank_failures
+where game = ?
+order by code
+"""
+
+DELETE_RANK_FAILURES = """delete from rank_failures
+where game = ?
+"""
+
+INSERT_RANK_FAILURE = """insert into rank_failures (game, code)
+values (?, ?) on conflict do nothing
+"""
+
+UPDATE_RANK_BASIS = """update matches set rank_basis = 'ranked_entry_cost'
+where id = ?
+"""
+
+CLEAR_RANK_BASIS = """update matches set rank_basis = 'unknown'
+where id = ?
+"""
