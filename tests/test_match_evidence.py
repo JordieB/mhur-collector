@@ -152,3 +152,70 @@ def test_unknown_positive_rank_row_keeps_independent_fee(monkeypatch):
             results_v3.extract(parts, word, 4000, first, malformed, last, rating)["rank_basis"]
             == "unknown"
         )
+
+
+def test_installed_reader_preserves_v4_file(tmp_path, monkeypatch):
+    import sqlite3
+
+    from mhur_collector import migrations
+    from test_player import invoke, output
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    path = home / "history.sqlite"
+    steps = migrations.STEPS
+    monkeypatch.setattr(migrations, "STEPS", steps[:4])
+    with closing(sqlite3.connect(path)) as db:
+        migrations.upgrade(db)
+        db.execute("insert into profiles values ('p', null)")
+        db.execute(
+            "insert into matches values (1, 'p', ?, 100, 100, 'final_packet_utc_ns', 'unlinked', 2, 0)",
+            ("f" * 64,),
+        )
+        for key in history.FIELDS:
+            value = 2 if key == "place" else None
+            db.execute(
+                "insert into fields values (1, ?, ?, ?)",
+                (key, value, None if value is not None else "unchecked"),
+            )
+        db.commit()
+    before = path.read_bytes()
+    assert invoke(tmp_path, "history")["history"][0]["rank_basis"] == "unknown"
+    assert "Personal stats" in output(tmp_path, "detail", "1")
+    assert path.read_bytes() == before
+
+
+def test_unlinked_text_keeps_personal_stats_without_unknown_card_block(tmp_path):
+    from test_player import output
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    match = changed_rank(total=8)
+    assert match
+    match.update(stream="f" * 64, at=100, link=None, supported=False)
+    match["cards"] = [("unknown", None)] * 4
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        game = history.save(db, "p", match, "watch")
+    for command in (("history",), ("detail", str(game))):
+        shown = output(tmp_path, *command)
+        assert "Damage 123" in shown and "KOs 4" in shown
+        assert "Eligibility unknown: unlinked personal result" in shown
+        assert "Damage: unknown" not in shown
+
+
+def test_unsupported_cards_have_one_explanation(tmp_path):
+    from test_player import output
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    match = changed_rank(total=8)
+    assert match
+    match.update(stream="f" * 64, at=100, supported=False)
+    match["cards"] = [("unknown", None)] * 4
+    with closing(history.open_db(home / "history.sqlite")) as db:
+        game = history.save(db, "p", match, "watch")
+    for command in (("history",), ("detail", str(game))):
+        shown = output(tmp_path, *command)
+        assert "Damage 123" in shown
+        assert "Eligibility unknown: Last Phase layout unsupported or unverified" in shown
+        assert "Damage: unknown" not in shown
