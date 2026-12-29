@@ -55,6 +55,10 @@ def selected(root, owner, profile, *, maintain=True):
             continue
         require(re.fullmatch(r"[0-9]{1,12}-[a-f0-9]{64}\.json", path.name), "unexpected input")
         blob = cache.read(path)
+        if maintain and cache.expired(path):
+            path.unlink()
+            diagnostics.warn("Expired diagnostic removed.", "Expired diagnostic removed.")
+            continue
         record = json.loads(blob)
         if record["profile"] == profile:
             yield cache, path, blob, record
@@ -73,9 +77,15 @@ def observations(root, owner, profile):
     # A retry can seal the same observation with a different prediction or timestamp.
     # Keep every difference in the input, including fragment timing and proof.
     from mhur_collector.retention import encoded
+    from mhur_collector.outbox import warn
 
     seen = set()
-    for _, _, _, record in selected(root, owner, profile):
+    for cache, path, _, record in selected(root, owner, profile):
+        if cache.expired(path):
+            cache.read(path)
+            path.unlink()
+            warn("Expired diagnostic removed.", "Expired diagnostic removed.")
+            continue
         proof = encoded({k: v for k, v in record.items() if k != "prediction"})
         if proof not in seen:
             seen.add(proof)

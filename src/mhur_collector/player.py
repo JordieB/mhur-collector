@@ -55,6 +55,17 @@ class ReadError(ValueError):
     """Safe to show without disclosing paths or personal data."""
 
 
+def maintain_existing(home, cache, *, maintain=True):
+    """Sweep only a cache tied to this installation; never create one."""
+    marker = home / "queue.id"
+    if not os.path.lexists(cache) or not os.path.lexists(marker):
+        return None
+    outbox.validate_location(cache)
+    outbox.ordinary(cache, True)
+    require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
+    return diagnostics.Cache(cache, marker.read_bytes(), maintain=maintain)
+
+
 def query(path, args):
     try:
         connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
@@ -101,6 +112,26 @@ def operate(args, lock, doctor):
                 "Check the UTC window. Start must precede end, within 1970 to April 2262."
             )
         outbox.validate_reader(path)
+        lock_path = home / "writer.lock"
+        if os.path.lexists(lock_path):
+            try:
+                outbox.ordinary(lock_path)
+                with lock_path.open("r+b") as reader_lock:
+                    reader_lock.seek(0)
+                    try:
+                        lock(reader_lock)
+                    except OSError:
+                        pass
+                    else:
+                        try:
+                            maintain_existing(home, cache)
+                        except OSError, ValueError:
+                            watchlog.show(
+                                "Temporary cleanup unavailable. Retry after tracking stops.",
+                                "WARNING",
+                            )
+            except OSError, ValueError:
+                pass
         result = query(path, args)
         if args.text:
             readout.display(result, args)
@@ -118,7 +149,11 @@ def operate(args, lock, doctor):
         if exists:
             outbox.ordinary(cache, True)
         populated = exists and any(cache.iterdir())
-        if args.command == "clear-cache" and not populated:
+        if (
+            args.command == "clear-cache"
+            and not populated
+            and not os.path.lexists(home / "writer.lock")
+        ):
             watchlog.show("No temporary results. cleared=0")
             print(json.dumps(dict(cleared=0)))
             return 0
@@ -137,6 +172,20 @@ def operate(args, lock, doctor):
                 "ERROR",
             )
             return 3
+        try:
+            settings.cleanup_work(home)
+        except OSError, ValueError:
+            watchlog.show("Settings staging cleanup unavailable. Check private storage.", "WARNING")
+        maintenance = None
+        if args.command in ("start", "settings") and not args.diagnostics:
+            try:
+                maintenance = maintain_existing(home, cache)
+            except OSError, ValueError:
+                watchlog.show("Temporary cleanup unavailable. Check private storage.", "WARNING")
+                try:
+                    maintenance = maintain_existing(home, cache, maintain=False)
+                except OSError, ValueError:
+                    pass
         preferences = {}
         if args.command == "start":
             try:
@@ -151,9 +200,15 @@ def operate(args, lock, doctor):
         if args.command == "clear-cache":
             from mhur_collector import recheck
 
+            if not populated:
+                watchlog.show("No temporary results. cleared=0")
+                print(json.dumps(dict(cleared=0)))
+                return 0
             marker = home / "queue.id"
             require(outbox.ordinary(marker).st_size == 16, "missing cache identity")
-            count = recheck.clear(cache, marker.read_bytes(), args.profile)
+            owner = marker.read_bytes()
+            diagnostics.Cache(cache, owner)
+            count = recheck.clear(cache, owner, args.profile)
             watchlog.show(f"Temporary results removed. cleared={count}")
             print(json.dumps(dict(cleared=count)))
             return 0
@@ -195,10 +250,30 @@ def operate(args, lock, doctor):
                 return 3
             watchlog.debug("Startup checks passed")
             with watch.installation(preferences["steam_base"]):
+                next_sweep = time.monotonic() + 30
+                cleanup_warned = False
+
+                def wait(delay):
+                    nonlocal next_sweep, cleanup_warned
+                    time.sleep(delay)
+                    if maintenance and time.monotonic() >= next_sweep:
+                        try:
+                            maintenance.cleanup()
+                            cleanup_warned = False
+                        except OSError, ValueError:
+                            if not cleanup_warned:
+                                watchlog.show(
+                                    "Temporary cleanup unavailable. Check private storage.",
+                                    "WARNING",
+                                )
+                                cleanup_warned = True
+                        next_sweep = time.monotonic() + 30
+                    return True
+
                 watch.follow(
                     args.profile,
                     queue,
-                    lambda delay: time.sleep(delay) is None,
+                    wait,
                     recorder,
                     preferences["adapter"],
                 )
