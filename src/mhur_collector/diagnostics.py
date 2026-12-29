@@ -104,8 +104,10 @@ class Cache:
     def cleanup(self, protect=()):
         ordinary(self.root, True)
         used = 0
-        incomplete = expired = orphaned = 0
-        for path in self.root.iterdir():
+        incomplete = expired = orphaned = blocked = 0
+
+        def visit(path):
+            nonlocal used, incomplete, expired, orphaned
             if path.name.startswith(self.work_prefix) and path.name != self.temp.name:
                 require(
                     re.fullmatch(re.escape(self.work_prefix) + r"[A-Za-z0-9_]{8}", path.name),
@@ -120,7 +122,7 @@ class Cache:
                     children[0].unlink()
                 path.rmdir()
                 orphaned += 1
-                continue
+                return
             size = ordinary(path).st_size
             if path.name.startswith("result-") and path.suffix == ".part":
                 require(size <= LIMIT, "oversize temporary result")
@@ -132,27 +134,28 @@ class Cache:
                     and self.tag(stamp, checksum.encode()) == tag,
                     "foreign work",
                 )
-                if self.tag(stamp, path.read_bytes()) != checksum:
+                blob = path.read_bytes()
+                if self.tag(stamp, blob) != checksum:
                     path.unlink()
                     incomplete += 1
-                    continue
+                    return
                 target = self.root / f"{stamp}-{checksum}.json"
                 if os.path.lexists(target):
-                    require(self.read(target) == path.read_bytes(), "conflicting result")
+                    require(self.read(target) == blob, "conflicting result")
                     path.unlink()
-                    continue
+                    return
                 path.rename(target)
                 path = target
             if path == self.temp:
                 require(size <= 512, "oversize status")
                 path.unlink()
-                continue
+                return
             if path.name == "health.part":
                 require(size <= 512, "oversize legacy status")
-                continue
+                return
             if path.name == "health.json":
                 validate_status(path)
-                continue
+                return
             require(
                 size <= LIMIT and re.fullmatch(r"\d{1,12}-[a-f0-9]{64}\.json", path.name),
                 "unexpected evidence",
@@ -163,6 +166,12 @@ class Cache:
                 expired += 1
             else:
                 used += size
+
+        for path in self.root.iterdir():
+            try:
+                visit(path)
+            except OSError:
+                blocked += 1
         if incomplete:
             warn(
                 f"Incomplete diagnostics removed. count={incomplete}",
@@ -178,13 +187,19 @@ class Cache:
                 f"Orphaned status work removed. count={orphaned}",
                 f"Orphaned status work removed. count={orphaned}",
             )
+        if blocked:
+            warn(
+                f"Temporary cleanup blocked. count={blocked}",
+                f"Temporary cleanup blocked. count={blocked}",
+            )
+            raise OSError("diagnostic cleanup incomplete")
         return self.make_room(used, 0, protect)
 
     def make_room(self, used, incoming, protect=()):
         if used + incoming + STATUS_RESERVE <= TOTAL_LIMIT:
             return used
         protected = set(protect)
-        removed = 0
+        removed = blocked = 0
         results = sorted(
             self.root.glob("*.json"),
             key=lambda p: int(p.name.split("-")[0]) if p.name[0].isdigit() else 2**63,
@@ -196,13 +211,22 @@ class Cache:
                 continue
             size = ordinary(path).st_size
             self.read(path)
-            path.unlink()
+            try:
+                path.unlink()
+            except OSError:
+                blocked += 1
+                continue
             used -= size
             removed += 1
         if removed:
             warn(
                 f"Old diagnostics evicted. count={removed}",
                 f"Old diagnostics evicted. count={removed}",
+            )
+        if blocked:
+            warn(
+                f"Old diagnostics blocked. count={blocked}",
+                f"Old diagnostics blocked. count={blocked}",
             )
         require(used + incoming + STATUS_RESERVE <= TOTAL_LIMIT, "diagnostic storage full")
         return used
@@ -249,6 +273,7 @@ class Recorder:
         self.next_check = time.monotonic() + 30
         self.cleanup_warned = False
         self.status_warned = False
+        self.stage_path = None
         self.path = root / "health.json"
         self.stats = dict(frames=0, saved=0, gaps=0, committed=0)
         self.update("startup")
@@ -259,8 +284,16 @@ class Recorder:
             self.next_check = now + 30
             self.cleanup_warned = safe_sweep(self.cache, self.cleanup_warned)
         ordinary(self.cache.root, True)
+        if self.stage_path and os.path.lexists(self.stage_path):
+            return
         if os.path.lexists(self.path):
-            validate_status(self.path)
+            try:
+                validate_status(self.path)
+            except OSError:
+                if not self.status_warned:
+                    watchlog.show("Could not read diagnostic status.", "WARNING")
+                    self.status_warned = True
+                return
         try:
             self.refresh(state)
             self.status_warned = False
@@ -273,7 +306,9 @@ class Recorder:
         with tempfile.TemporaryDirectory(
             prefix=self.cache.work_prefix, dir=self.cache.root
         ) as work:
-            temp = self.cache.root / os.path.basename(work) / "health.part"
+            stage = self.cache.root / os.path.basename(work)
+            self.stage_path = stage
+            temp = stage / "health.part"
             with temp.open("xb") as output:
                 info = os.fstat(output.fileno())
                 output.write(
@@ -284,6 +319,7 @@ class Recorder:
             require(os.path.samestat(info, ordinary(temp)), "changed status")
             validate_status(temp)
             temp.replace(self.path)
+        self.stage_path = None
 
     def frame(self, scope, ns):
         self.stats["frames"] += 1
