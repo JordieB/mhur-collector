@@ -142,6 +142,7 @@ def test_enrichment_parser_receipts(tmp_path):
 def test_rank_evidence(tmp_path, delta, capsys):
     match = sample()
     match["values"]["ranked_points_delta"] = delta
+    match["rank_basis"] = "ranked_points_delta" if delta is not None else "unknown"
     with closing(history.open_db(tmp_path / "db")) as db:
         history.save(db, "p", match, "watch")
         (row,) = history.report(db, "p")["history"]

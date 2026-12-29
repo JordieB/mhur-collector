@@ -67,6 +67,16 @@ def save(db, profile, data, source, parser=2):
 
 
 CATEGORIES = ("damage", "kos", "recovered", "rescued")
+RANK_FAILURES = frozenset(
+    (
+        "ranked_sum_mismatch",
+        "missing_entry_cost",
+        "conflicting_entry_costs",
+        "invalid_entry_unit",
+        "nonnegative_entry_cost",
+        "unknown_ranked_key",
+    )
+)
 
 
 def merge(db, game, data):
@@ -85,6 +95,22 @@ def merge(db, game, data):
             queries.INSERT_INTO_FIELDS,
             (game, key, value, reason),
         )
+    delta = old_values.get("ranked_points_delta")
+    if delta is None:
+        delta = data["values"]["ranked_points_delta"]
+    (old_basis,) = db.execute(queries.GET_RANK_BASIS, (game,)).fetchone()
+    incoming_basis = data.get("rank_basis", "unknown")
+    if delta is not None:
+        db.execute(queries.DELETE_RANK_FAILURES, (game,))
+        if old_basis != "unknown":
+            db.execute(queries.CLEAR_RANK_BASIS, (game,))
+    elif "rank_failures" in data and (old_basis == "unknown" or incoming_basis != "unknown"):
+        db.execute(queries.DELETE_RANK_FAILURES, (game,))
+        for code in data["rank_failures"]:
+            db.execute(queries.INSERT_RANK_FAILURE, (game, code))
+    if delta is None and incoming_basis == "ranked_entry_cost" and old_basis == "unknown":
+        stronger = True
+        db.execute(queries.UPDATE_RANK_BASIS, (game,))
     existing = {
         key: (outcome, score) for key, outcome, score in db.execute(queries.GET_CARDS, (game,))
     }
@@ -105,7 +131,20 @@ def validate(profile, data, source):
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,32}", profile), "local profile required")
     require(source in ("watch", "raw", "journal"), "bad origin")
     require(
-        set(data) == {"at", "stream", "link", "values", "cards", "supported", "unchecked"}, "shape"
+        {"at", "stream", "link", "values", "cards", "supported", "unchecked"} <= set(data)
+        and set(data)
+        <= {
+            "at",
+            "stream",
+            "link",
+            "values",
+            "cards",
+            "supported",
+            "unchecked",
+            "rank_basis",
+            "rank_failures",
+        },
+        "shape",
     )
     for key in ("stream", "link"):
         if key == "link" and data[key] is None:
@@ -122,6 +161,30 @@ def validate(profile, data, source):
     )
     values = data["values"]
     require(set(values) == set(FIELDS), "personal fields")
+    basis = data.get("rank_basis", "unknown")
+    failures = data.get("rank_failures", [])
+    require(basis in ("unknown", "ranked_entry_cost", "ranked_points_delta"), "bad rank evidence")
+    require(
+        isinstance(failures, list)
+        and len(failures) <= len(RANK_FAILURES)
+        and all(type(code) is str and code in RANK_FAILURES for code in failures)
+        and len(set(failures)) == len(failures),
+        "bad rank failure",
+    )
+    require(
+        (values["ranked_points_delta"] is None and basis != "ranked_points_delta")
+        or (values["ranked_points_delta"] is not None and basis != "ranked_entry_cost"),
+        "contradictory rank evidence",
+    )
+    require(not failures or values["ranked_points_delta"] is None, "contradictory rank failure")
+    if basis == "ranked_entry_cost":
+        require(
+            values["ranked_points_delta"] is None
+            and "ranked_points_delta" in data["unchecked"]
+            and bool(failures)
+            and set(failures) <= {"ranked_sum_mismatch", "unknown_ranked_key"},
+            "untrusted entry cost evidence",
+        )
     require(values["place"] is not None or data["link"], "no completion")
     for metric, value in values.items():
         if value is None:
@@ -142,9 +205,12 @@ def validate(profile, data, source):
             require(score is None, "unexpected score")
 
 
-def rank_evidence(delta):
+def rank_evidence(delta, basis="unknown"):
     if delta is None:
-        return dict(is_rank=None, rank_basis="unknown")
+        return dict(
+            is_rank=True if basis == "ranked_entry_cost" else None,
+            rank_basis=basis,
+        )
     return dict(is_rank=True, rank_basis="ranked_points_delta")
 
 
@@ -152,6 +218,7 @@ def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
     require(category is None or category in CATEGORIES, "category")
     require(0 <= since < until <= 2**63 - 1, "time range")
     games = []
+    version = db.execute("pragma user_version").fetchone()[0]
     with db:
         db.execute("begin")
         for game, ns, quality, basis, parser, ingested, supported in db.execute(
@@ -168,13 +235,19 @@ def report(db, profile, since=0, until=2**63 - 1, category=None) -> dict:
                 if category is None or key == category
             }
             evidence = "balanced_place" if fields["place"]["value"] else "profile_tables"
+            rank_basis = "unknown"
+            rank_failures = []
+            if version >= 5:
+                (rank_basis,) = db.execute(queries.GET_RANK_BASIS, (game,)).fetchone()
+                rank_failures = [code for (code,) in db.execute(queries.GET_RANK_FAILURES, (game,))]
             games.append(
                 dict(
                     id=game,
                     ns=ns,
                     quality=quality,
                     fields=fields,
-                    **rank_evidence(fields["ranked_points_delta"]["value"]),
+                    **rank_evidence(fields["ranked_points_delta"]["value"], rank_basis),
+                    **({"rank_failures": rank_failures} if version >= 5 else {}),
                     cards=outcomes,
                     basis=basis,
                     parser=parser,
