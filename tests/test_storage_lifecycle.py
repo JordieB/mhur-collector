@@ -412,3 +412,55 @@ def test_blocked_status_stage_does_not_exceed_reserve(tmp_path, monkeypatch):
     recorder.update("stopped")
     assert retained.exists() and not list(root.glob("*/health.part"))
     assert json.loads(recorder.path.read_bytes())["state"] == "stopped"
+
+
+@pytest.mark.parametrize("fault", ["sealed", "status", "stage"])
+def test_locked_item_does_not_strand_other_expired_input(tmp_path, monkeypatch, fault):
+    from pathlib import Path
+    from mhur_collector import recheck
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    recorder = diagnostics.Recorder(root, b"owner")
+    cache = recorder.cache
+    created = int(diagnostics.time.time()) - 60
+    first = cache.save({"item": 1}, created=created)
+    other = cache.save({"item": 2}, created=created + 1)
+    if fault == "stage":
+        stage = root / (cache.work_prefix + "abcdefgh")
+        stage.mkdir(mode=0o700)
+        locked = stage / "health.part"
+        locked.write_bytes(b"partial")
+    else:
+        locked = recorder.path if fault == "status" else first
+    iterdir, read_bytes, unlink = Path.iterdir, Path.read_bytes, Path.unlink
+
+    def ordered(path):
+        return (
+            iter(sorted(iterdir(path), key=lambda item: item == other))
+            if path == root
+            else iterdir(path)
+        )
+
+    def read(path):
+        if path == locked:
+            raise PermissionError("synthetic sharing violation")
+        return read_bytes(path)
+
+    def remove(path, *args, **kwargs):
+        if path == locked:
+            raise PermissionError("synthetic sharing violation")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(Path, "iterdir", ordered)
+        blocked.setattr(Path, "read_bytes", read)
+        blocked.setattr(Path, "unlink", remove)
+        blocked.setattr(diagnostics.time, "time", lambda: created + 86500)
+        with pytest.raises(OSError):
+            cache.cleanup()
+        assert locked.exists() and not other.exists()
+        with pytest.raises(OSError):
+            cache.save({"item": 3})
+        with pytest.raises(OSError):
+            list(recheck.selected(root, b"owner", "p"))
