@@ -305,3 +305,47 @@ def test_settings_stage_failure_keeps_settings_and_cleans_work(tmp_path, monkeyp
         settings.configure(home, Namespace(reset=False, steam_base=None, adapter="wi-fi"))
     assert (home / "settings.json").read_bytes() == before
     assert not list(home.glob("settings-stage-*"))
+
+
+def test_locked_status_read_does_not_stop_update(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    recorder = diagnostics.Recorder(root, b"owner")
+    opening = Path.open
+
+    def locked(path, *args, **kwargs):
+        if path == recorder.path and (args and args[0] == "rb" or kwargs.get("mode") == "rb"):
+            raise PermissionError("synthetic sharing violation")
+        return opening(path, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(Path, "open", locked)
+        recorder.update("tracking")
+    recorder.update("tracking")
+    assert json.loads(recorder.path.read_bytes())["state"] == "tracking"
+
+
+def test_locked_oldest_allows_next_eligible_eviction(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    cache = diagnostics.Cache(root, b"owner")
+    created = int(diagnostics.time.time()) - 100
+    first, second, third = [cache.save({"input": n}, created=created + n) for n in range(3)]
+    cap = diagnostics.STATUS_RESERVE + sum(p.stat().st_size for p in (first, second, third))
+    unlink = Path.unlink
+
+    def locked(path, *args, **kwargs):
+        if path == first:
+            raise PermissionError("synthetic sharing violation")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(diagnostics, "TOTAL_LIMIT", cap)
+        blocked.setattr(Path, "unlink", locked)
+        newest = cache.save({"input": 4})
+        assert first.exists() and not second.exists() and third.exists() and newest.exists()
+        assert sum(p.stat().st_size for p in root.iterdir()) + diagnostics.STATUS_RESERVE <= cap
