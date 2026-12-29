@@ -185,21 +185,42 @@ def test_installed_reader_preserves_v4_file(tmp_path, monkeypatch):
     assert path.read_bytes() == before
 
 
-def test_unlinked_text_keeps_personal_stats_without_unknown_card_block(tmp_path):
-    from test_player import output
+@pytest.mark.parametrize(
+    "supported, eligibility, eligible, notice",
+    [
+        (False, "unknown", 0, "Eligibility unknown: unlinked personal result"),
+        (
+            True,
+            "paired_ranked",
+            1,
+            "Eligible Last Phase layout. Card attribution unknown: unlinked personal result",
+        ),
+    ],
+)
+def test_unlinked_text_keeps_personal_stats_without_unknown_card_block(
+    tmp_path, supported, eligibility, eligible, notice
+):
+    from test_player import invoke, output
 
     home = tmp_path / "mhur-history"
     home.mkdir(mode=0o700)
     match = changed_rank(total=8)
     assert match
-    match.update(stream="f" * 64, at=100, link=None, supported=False)
+    match.update(stream="f" * 64, at=100, link=None, supported=supported)
     match["cards"] = [("unknown", None)] * 4
     with closing(history.open_db(home / "history.sqlite")) as db:
         game = history.save(db, "p", match, "watch")
+    listing = invoke(tmp_path, "history")
+    assert listing["history"][0]["eligibility"] == eligibility
+    assert listing["summary"]["eligible"] == eligible
+    assert listing["summary"]["unknown_eligibility"] == 1 - eligible
+    assert invoke(tmp_path, "detail", str(game))["eligibility"] == eligibility
     for command in (("history",), ("detail", str(game))):
         shown = output(tmp_path, *command)
         assert "Damage 123" in shown and "KOs 4" in shown
-        assert "Eligibility unknown: unlinked personal result" in shown
+        assert notice in shown
+        if supported:
+            assert "Eligibility unknown" not in shown
         assert "Damage: unknown" not in shown
 
 

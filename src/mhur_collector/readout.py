@@ -119,7 +119,15 @@ def display(result, args):
         if game["quality"] == "unlinked" and all(
             state == "unknown" for state, _ in game["cards"].values()
         ):
-            print("    Eligibility unknown: unlinked personal result has no verified card owner")
+            if game["eligibility"] == "unknown":
+                print(
+                    "    Eligibility unknown: unlinked personal result has no verified card owner"
+                )
+            else:
+                print(
+                    "    Eligible Last Phase layout. Card attribution unknown: "
+                    "unlinked personal result"
+                )
         elif game["eligibility"] == "unknown" and all(
             state == "unknown" for state, _ in game["cards"].values()
         ):
