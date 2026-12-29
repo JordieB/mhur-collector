@@ -47,6 +47,7 @@ hatch run play:python -c 'from importlib.util import find_spec; assert all(find_
 - `test_installed_reparse_sweeps_expired_input_and_crash_stage` covers installed synthetic recovery.
 - `test_status_stage_failure_keeps_last_status_and_cleans_work` and `test_settings_stage_failure_keeps_settings_and_cleans_work` cover staging errors.
 - `test_diagnostic_idle_cleanup_failure_retries_without_stopping` covers diagnostic watch continuity after a cleanup error.
+- `test_locked_status_read_does_not_stop_update`, `test_locked_oldest_allows_next_eligible_eviction`, `test_locked_expired_does_not_strand_other_expired_inputs`, `test_locked_item_does_not_strand_other_expired_input` and `test_blocked_status_stage_does_not_exceed_reserve` cover sharing violations and bounded retry.
 
 ## Storage isolation and interruption messages
 
