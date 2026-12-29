@@ -43,6 +43,8 @@ def preserve(home, db):
 
 
 LIMIT = 8 * 1024 * 1024 - 1536
+TOTAL_LIMIT = 256 * 1024 * 1024
+STATUS_RESERVE = 1536
 
 
 def validate_status(path):
@@ -76,6 +78,7 @@ class Cache:
     def __init__(self, root, owner, *, maintain=True):
         self.owner = owner
         self.temp = root / ("health-" + self.tag("0", b"health") + ".part")
+        self.work_prefix = "health-" + self.tag("0", b"health") + "-"
         validate_location(root)
         self.root = root
         ordinary(root, True)
@@ -93,10 +96,30 @@ class Cache:
         require(self.tag(stamp, blob) == checksum, "invalid checksum")
         return blob
 
-    def cleanup(self):
+    @staticmethod
+    def expired(path):
+        return time.time() - int(path.name.split("-")[0]) >= 86400
+
+    def cleanup(self, protect=()):
         ordinary(self.root, True)
         used = 0
+        incomplete = expired = orphaned = 0
         for path in self.root.iterdir():
+            if path.name.startswith(self.work_prefix) and path.name != self.temp.name:
+                require(
+                    re.fullmatch(re.escape(self.work_prefix) + r"[A-Za-z0-9_]{8}", path.name),
+                    "unexpected status work",
+                )
+                ordinary(path, True)
+                children = list(path.iterdir())
+                require(len(children) <= 1, "unexpected status work")
+                if children:
+                    require(children[0].name == "health.part", "unexpected status work")
+                    require(ordinary(children[0]).st_size <= 512, "oversize status")
+                    children[0].unlink()
+                path.rmdir()
+                orphaned += 1
+                continue
             size = ordinary(path).st_size
             if path.name.startswith("result-") and path.suffix == ".part":
                 require(size <= LIMIT, "oversize temporary result")
@@ -110,7 +133,7 @@ class Cache:
                 )
                 if self.tag(stamp, path.read_bytes()) != checksum:
                     path.unlink()
-                    warn("Incomplete diagnostic removed.", "A result may be missing.")
+                    incomplete += 1
                     continue
                 target = self.root / f"{stamp}-{checksum}.json"
                 if os.path.lexists(target):
@@ -133,25 +156,67 @@ class Cache:
                 size <= LIMIT and re.fullmatch(r"\d{1,12}-[a-f0-9]{64}\.json", path.name),
                 "unexpected evidence",
             )
-            stamp = path.stem.split("-")[0]
             self.read(path)
-            if time.time() - int(stamp) >= 86400:
+            if self.expired(path):
                 path.unlink()
-                warn("Expired diagnostic removed.", "Expired diagnostic removed.")
+                expired += 1
             else:
                 used += size
-        require(used <= LIMIT, "diagnostic limit")
+        if incomplete:
+            warn(
+                f"Incomplete diagnostics removed. count={incomplete}",
+                f"A result may be missing. count={incomplete}",
+            )
+        if expired:
+            warn(
+                f"Expired diagnostics removed. count={expired}",
+                f"Expired diagnostics removed. count={expired}",
+            )
+        if orphaned:
+            warn(
+                f"Orphaned status work removed. count={orphaned}",
+                f"Orphaned status work removed. count={orphaned}",
+            )
+        return self.make_room(used, 0, protect)
+
+    def make_room(self, used, incoming, protect=()):
+        if used + incoming + STATUS_RESERVE <= TOTAL_LIMIT:
+            return used
+        protected = set(protect)
+        removed = 0
+        results = sorted(
+            self.root.glob("*.json"),
+            key=lambda p: int(p.name.split("-")[0]) if p.name[0].isdigit() else 2**63,
+        )
+        for path in results:
+            if used + incoming + STATUS_RESERVE <= TOTAL_LIMIT:
+                break
+            if path in protected or path.name == "health.json":
+                continue
+            size = ordinary(path).st_size
+            self.read(path)
+            path.unlink()
+            used -= size
+            removed += 1
+        if removed:
+            warn(
+                f"Old diagnostics evicted. count={removed}",
+                f"Old diagnostics evicted. count={removed}",
+            )
+        require(used + incoming + STATUS_RESERVE <= TOTAL_LIMIT, "diagnostic storage full")
         return used
 
-    def save(self, record):
+    def save(self, record, *, created=None, protect=()):
         blob = encoded(record)
-        used = self.cleanup()
-        stamp = str(int(time.time()))
+        used = self.cleanup(protect)
+        stamp = str(int(time.time() if created is None else created))
+        require(time.time() - int(stamp) < 86400, "expired diagnostic")
         path = self.root / f"{stamp}-{self.tag(stamp, blob)}.json"
         if os.path.lexists(path):
             require(self.read(path) == blob, "conflicting result")
             return path
-        require(used + len(blob) <= LIMIT, "diagnostic storage full")
+        require(len(blob) < LIMIT, "oversize diagnostic")
+        self.make_room(used, len(blob), protect)
         tag = self.tag(stamp, path.stem.split("-")[1].encode())
         temp = self.root / f"result-{path.stem}-{tag}.part"
         with temp.open("xb") as stream:
@@ -230,7 +295,11 @@ class Recorder:
             )
         # Publish verified predictions before retiring the pending copy.
         try:
-            final = self.cache.save(dict(record, prediction=prediction))
+            final = self.cache.save(
+                dict(record, prediction=prediction),
+                created=int(path.name.split("-")[0]),
+                protect=(path,),
+            )
             if final != path and self.cache.read(path) == encoded(record):
                 path.unlink()
         except ValueError, OSError:
