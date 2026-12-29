@@ -17,7 +17,7 @@ Use the [Hatch environment and checks](../README.md#development) from the checko
 
 - `test_settings.py` covers per-user defaults, persistence through separate installed processes, reset conflicts, malformed storage, atomic replacement failures and invalid Windows paths. `test_foreground.py` checks writer exclusion during recording.
 - `test_adapters.py` checks physical interface types, explicit and automatic choices, ambiguity and waiting advice. `test_saved_selection_reaches_filter` exercises automatic selection on an Ethernet-only machine and saved preferences through `start`, simulated Windows metadata, ownership checks and the generated single-device filter. The feed stops before opening any device.
-- `test_history.py` checks gains, losses, zero, missing values and rejected totals in `test_rank_evidence` and `test_unchecked_ranked_total`. `test_foreground.py` checks the rank fields through automatic saves, installed readers and replay after interruption.
+- `test_history.py` checks gains, losses, zero, missing values and rejected totals. `test_match_evidence.py` checks independent entry-charge proof, bounded failure reasons, persistence and separated text readers. `test_foreground.py` checks rank fields through automatic saves, installed readers and replay after interruption.
 
 To check the installed player wheel from the checkout, use a fresh play environment outside the development shell. Expect help for six commands and a successful assertion that the development tools and synthetic helpers are absent.
 
