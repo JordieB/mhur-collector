@@ -230,13 +230,25 @@ class Cache:
         return path
 
 
+def safe_sweep(cache, warned):
+    try:
+        cache.cleanup()
+    except OSError, ValueError:
+        if not warned:
+            watchlog.show("Temporary cleanup unavailable. Check private storage.", "WARNING")
+        return True
+    return False
+
+
 class Recorder:
     def __init__(self, root, owner):
         self.cache = Cache(root, owner)
         self.started = self.pid = 0
         self.profile = ""
         self.failed = False
-        self.next_check = 0
+        self.next_check = time.monotonic() + 30
+        self.cleanup_warned = False
+        self.status_warned = False
         self.path = root / "health.json"
         self.stats = dict(frames=0, saved=0, gaps=0, committed=0)
         self.update("startup")
@@ -244,16 +256,18 @@ class Recorder:
     def update(self, state):
         now = time.monotonic()
         if now >= self.next_check:
-            self.cache.cleanup()
             self.next_check = now + 30
+            self.cleanup_warned = safe_sweep(self.cache, self.cleanup_warned)
         ordinary(self.cache.root, True)
         if os.path.lexists(self.path):
             validate_status(self.path)
         try:
             self.refresh(state)
+            self.status_warned = False
         except OSError:
-            self.next_check = 0
-            watchlog.show("Could not refresh diagnostic status.", "WARNING")
+            if not self.status_warned:
+                watchlog.show("Could not refresh diagnostic status.", "WARNING")
+                self.status_warned = True
 
     def refresh(self, state):
         with tempfile.TemporaryDirectory(

@@ -143,6 +143,7 @@ def operate(args, lock, doctor):
         "pending limits",
     )
     outbox.validate_location(home)
+    populated = False
     if args.command in ("clear-cache", "reparse") or args.diagnostics:
         outbox.validate_location(cache)
         exists = os.path.lexists(cache)
@@ -250,23 +251,14 @@ def operate(args, lock, doctor):
                 return 3
             watchlog.debug("Startup checks passed")
             with watch.installation(preferences["steam_base"]):
-                next_sweep = time.monotonic() + 30
+                next_sweep = time.monotonic() + 30 if maintenance else 0
                 cleanup_warned = False
 
                 def wait(delay):
                     nonlocal next_sweep, cleanup_warned
                     time.sleep(delay)
                     if maintenance and time.monotonic() >= next_sweep:
-                        try:
-                            maintenance.cleanup()
-                            cleanup_warned = False
-                        except OSError, ValueError:
-                            if not cleanup_warned:
-                                watchlog.show(
-                                    "Temporary cleanup unavailable. Check private storage.",
-                                    "WARNING",
-                                )
-                                cleanup_warned = True
+                        cleanup_warned = diagnostics.safe_sweep(maintenance, cleanup_warned)
                         next_sweep = time.monotonic() + 30
                     return True
 
