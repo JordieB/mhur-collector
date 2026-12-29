@@ -208,3 +208,100 @@ def test_empty_clear_recovers_settings_stage_under_lock(tmp_path):
     assert mhur.main(["clear-cache"]) == 0
     assert not orphan.exists()
     assert not (tmp_path / "mhur-diagnostics").exists()
+
+
+def test_installed_reparse_sweeps_expired_input_and_crash_stage(tmp_path):
+    from time import time
+    from test_recheck import observe
+    from test_workflow import installed
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    home = tmp_path / "mhur-history"
+    owner = (home / "queue.id").read_bytes()
+    cache = diagnostics.Cache(root, owner)
+    current = next(root.glob("*-*.json"))
+    blob = current.read_bytes()
+    stamp = str(int(time()) - 86400)
+    expired = root / f"{stamp}-{cache.tag(stamp, blob)}.json"
+    current.rename(expired)
+    orphan = home / "settings-stage-abcdefgh"
+    orphan.mkdir(mode=0o700)
+    (orphan / "owner.marker").write_bytes(b"MHUR settings stage v1\n")
+    (orphan / "settings.part").write_bytes(b"partial")
+    result = installed(tmp_path, "reparse", "--profile", "p")
+    assert result.returncode == 0 and json.loads(result.stdout)["results"] == []
+    assert not expired.exists() and not orphan.exists()
+
+
+def test_diagnostic_idle_cleanup_failure_retries_without_stopping(tmp_path, monkeypatch):
+    from mhur_collector import mhur, player, watch
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    retained = next(root.glob("*-*.json"))
+    stamp = int(retained.name.split("-")[0])
+    now = [stamp + 86399]
+    monkeypatch.setattr(diagnostics.time, "time", lambda: now[0])
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    original = diagnostics.Cache.cleanup
+    failed = [False]
+
+    def flaky(cache, *args, **kwargs):
+        if now[0] >= stamp + 86400 and not failed[0]:
+            failed[0] = True
+            raise PermissionError("private fault")
+        return original(cache, *args, **kwargs)
+
+    monkeypatch.setattr(diagnostics.Cache, "cleanup", flaky)
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "snapshot", lambda _: (_ for _ in ()).throw(ValueError("idle")))
+
+    def wait(_):
+        now[0] += 20
+        if now[0] > stamp + 86520:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(player.time, "sleep", wait)
+    assert mhur.main(["start", "--profile", "p", "--diagnostics"]) == 0
+    assert failed[0] and not retained.exists()
+
+
+def test_status_stage_failure_keeps_last_status_and_cleans_work(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    recorder = diagnostics.Recorder(root, b"owner")
+    before = recorder.path.read_bytes()
+    replace = Path.replace
+
+    def fail_once(path, target):
+        if target == recorder.path:
+            raise OSError("synthetic disk full")
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", fail_once)
+    recorder.update("tracking")
+    assert recorder.path.read_bytes() == before
+    assert not list(root.glob(recorder.cache.work_prefix + "*"))
+
+
+def test_settings_stage_failure_keeps_settings_and_cleans_work(tmp_path, monkeypatch):
+    from argparse import Namespace
+    from mhur_collector import settings
+
+    home = tmp_path / "data"
+    home.mkdir(mode=0o700)
+    settings.configure(home, Namespace(reset=False, steam_base=r"D:\Steam", adapter=None))
+    before = (home / "settings.json").read_bytes()
+
+    def fail(*_):
+        raise OSError("synthetic disk full")
+
+    monkeypatch.setattr(settings.os, "replace", fail)
+    with pytest.raises(OSError):
+        settings.configure(home, Namespace(reset=False, steam_base=None, adapter="wi-fi"))
+    assert (home / "settings.json").read_bytes() == before
+    assert not list(home.glob("settings-stage-*"))
