@@ -39,14 +39,14 @@ hatch run play:python -c 'from importlib.util import find_spec; assert all(find_
 | Session IDs, stage counts, redaction, error handling and log safety                                           | `test_foreground.py` • `test_session_events`, `test_private_fault`, `test_log_failure_preserves_recording`. `test_watch.py` • `test_private_session_log`        |
 | Decoder agreement, attribution and unsupported results                                                        | `test_occurrence.py` • `test_stream_and_retained_fragments_agree`. `test_report.py` • `test_independent_example`, `test_completion_without_supported_mode`      |
 
-`test_storage_lifecycle.py` maps the bounded temporary storage contract:
+`test_storage_lifecycle.py` maps the bounded temporary storage contract.
 
-- Oldest eviction and original creation expiry: `test_oldest_evicted_for_total_budget`, `test_annotation_keeps_creation_time_and_pending_copy`, `test_reparse_selection_rechecks_expiry_after_sweep`.
-- Startup, idle and failed-cleanup retry: `test_idle_start_expires_cache_without_diagnostics`, `test_plain_start_retries_failed_cleanup_while_idle`, `test_clear_recovers_owned_status_work`.
-- Safe crash recovery and isolation: `test_orphaned_disposable_directory_recovered_without_foreign_deletion`, `test_lookalike_status_work_survives`, `test_settings_stage_orphan_is_disposable`, `test_empty_clear_recovers_settings_stage_under_lock`, `test_clear_never_deletes_unauthenticated_expired_lookalike`.
-- Installed synthetic recovery after expiry and crash staging: `test_installed_reparse_sweeps_expired_input_and_crash_stage`.
-- Status and settings staging errors: `test_status_stage_failure_keeps_last_status_and_cleans_work`, `test_settings_stage_failure_keeps_settings_and_cleans_work`.
-- Diagnostic idle cleanup failure without stopping the watch: `test_diagnostic_idle_cleanup_failure_retries_without_stopping`.
+- `test_oldest_evicted_for_total_budget`, `test_annotation_keeps_creation_time_and_pending_copy` and `test_reparse_selection_rechecks_expiry_after_sweep` cover eviction and original creation expiry.
+- `test_idle_start_expires_cache_without_diagnostics`, `test_plain_start_retries_failed_cleanup_while_idle` and `test_clear_recovers_owned_status_work` cover startup and idle sweeps.
+- `test_orphaned_disposable_directory_recovered_without_foreign_deletion`, `test_lookalike_status_work_survives`, `test_settings_stage_orphan_is_disposable`, `test_empty_clear_recovers_settings_stage_under_lock` and `test_clear_never_deletes_unauthenticated_expired_lookalike` cover crash recovery and isolation.
+- `test_installed_reparse_sweeps_expired_input_and_crash_stage` covers installed synthetic recovery.
+- `test_status_stage_failure_keeps_last_status_and_cleans_work` and `test_settings_stage_failure_keeps_settings_and_cleans_work` cover staging errors.
+- `test_diagnostic_idle_cleanup_failure_retries_without_stopping` covers diagnostic watch continuity after a cleanup error.
 
 ## Storage isolation and interruption messages
 
