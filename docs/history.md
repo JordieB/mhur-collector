@@ -87,7 +87,7 @@ mhur-collector reparse --profile p1
 
 The JSON lists completed observations, personal results and reasons for missing evidence. An abstention leaves history alone. Repeating a successful run can fill gaps in the same match. Check `history` for the merged results. An empty results list means no available records for the alias. Use the same alias throughout.
 
-The 8 MiB limit reserves 1,536 bytes for status files. At capacity, a warning marks missed evidence and the collector still attempts normal history writes. Diagnostic watch and replay remove verified files after 24 hours. While stopped they can outlive that window. Treat an integrity or permission failure as a gap. Check access, available space and the original installation before trying again.
+The recovery cache has a 256 MiB total limit, including a 1,536-byte status reserve. An individual result stays below 8 MiB. Before admitting a new input, the collector removes the oldest eligible inputs until there is room. It keeps an active pending copy while publishing its prediction. If space remains unavailable, it warns and still attempts the normal history write. The 24-hour limit starts when the authenticated input was first created. Annotation, file timestamps and recovery do not extend it. An expired input is never parsed again. A failed deletion or invalid cache stops explicit recovery. Check access and free space before retrying.
 
 ## Resolve an error
 
@@ -109,7 +109,7 @@ Keep both folders private, outside Git, sync folders and recording archives. Win
 
 If the earlier `mhur-history` exists under LocalAppData on Windows or your home folder elsewhere, the collector keeps using that folder and its sibling `mhur-diagnostics`. If both stores exist or you previously chose a custom parent, set `MHUR_LEGACY_PARENT` to the absolute folder containing the existing `mhur-history`. For example, in PowerShell use `$env:MHUR_LEGACY_PARENT = (Get-Location).Path` only while in the original private parent. The setting applies to every command in that session. Use `Remove-Item Env:MHUR_LEGACY_PARENT` to return to automatic selection. The collector never combines or migrates stores.
 
-The data directory contains `history.sqlite`, the writer lock, installation marker, private log, backups and pending writes. Use one writer at a time. Readers open an existing database read-only. The cache stores temporary results and session status. Stop collection and use the following to delete only verified result inputs for the selected alias. Status, other aliases, backups, history and pending records stay in place.
+The data directory contains `history.sqlite`, the writer lock, installation marker, private log, backups and pending writes. Use one writer at a time. Readers open an existing database read-only. The cache stores opted-in result inputs and session status. Stop collection and use the following to delete only verified result inputs for the selected alias. A launch sweep can also remove expired inputs for any alias. Status, unexpired inputs for other aliases, backups, history and pending records stay in place.
 
 ```powershell
 mhur-collector clear-cache --profile p1
@@ -123,13 +123,15 @@ mhur-collector reparse --profile p1
 
 ```
 
-Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `reparse`. A failed final retry after expiry reports a lost observation. Cleanup occurs when the writer runs. During downtime sealed results can outlive the window. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
+Each writer retries its selected profile. Other profiles get an explicit final retry under their original aliases when expired. A successful durable commit makes its inputs disposable. If storage fails, stop the watch, free space outside the collector and run `reparse`. A failed final retry after expiry reports a lost observation. The collector sweeps an existing cache at launch, before reparse and about every 30 seconds during an active watch, even while waiting without diagnostics. An idle reader sweeps only if it can take the writer lock without waiting. During downtime files can outlive 24 hours on disk, but expired inputs are excluded from reparse. Cleanup failures leave the affected files for inspection and are retried during an ordinary watch. Interrupted packet assembly lives only in memory. A crash before sealing can lose that result.
+
+Status and settings updates use private same-volume temporary directories and close their files before replacement. Orderly exit and Ctrl+C remove this disposable work. After a crash, a later writer removes only recognized, ordinary orphan staging under the writer lock. An unknown file, link or unverified directory is left for inspection. The durable pending outbox and history are separate from input expiry and cache cleanup.
 
 Use the same Windows account and permission level as the watcher. Use the same legacy parent if you selected one. Only if you ran the watcher as administrator, open a trusted administrator terminal for the read. Keep the folder private.
 
 If a storage check fails, Windows may have blocked verification of the file’s links. Check the account and folder first. Leave links and permissions in place.
 
-Readers show committed matches even during collection. They skip the queue and writer lock. SQLite manages its own locks and can create coordination files for databases in WAL mode. If the database is busy, wait for the current transaction to finish. For an unreadable database, check access and the collector version. Keep the database and its companion files together.
+Readers show committed matches even during collection. They skip the pending queue and can read while the writer lock is held. When idle, they may take that lock briefly to sweep the existing cache. SQLite manages its own locks and can create coordination files for databases in WAL mode. If the database is busy, wait for the current transaction to finish. For an unreadable database, check access and the collector version. Keep the database and its companion files together.
 
 If history is empty, check the selected profile, scope gaps and decoder abstentions. A process exit alone cannot prove completion. Leave unexpected files, storage links and invalid pending records alone for inspection. Verify the current local account before resuming after a contributor conflict.
 

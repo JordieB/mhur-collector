@@ -50,6 +50,10 @@ mhur-collector detail 1
 
 Replace `1` with an ID from history. Add `--json` to either reader for machine output. To separate accounts, add the same `--profile` alias to every match command. To retain private result inputs for recovery, add `--diagnostics` to start. The collector keeps transient packets in memory by default.
 
+Temporary status and settings work uses private same-volume directories. Exit and Ctrl+C remove them. A later writer removes verified app-owned orphans after a crash. Unverified files and links stay untouched.
+
+Only opted-in assembled result inputs enter the recovery cache. They expire 24 hours from original creation and share a 256 MiB limit that evicts oldest eligible inputs first. The collector sweeps at launch, before reparse and within 60 seconds during an active watch, including without diagnostics. Files can remain during downtime or failed cleanup, but expired inputs are never reused. Saved history and minimized pending writes remain separate. No background service runs. See [storage and recovery](docs/history.md#storage-and-recovery) for limits and failure handling.
+
 ## Recover results
 
 For interrupted work, stop tracking first. Run `reparse` with the same alias to retry pending writes and decode available temporary results. Check history before removing that profile's temporary inputs.
