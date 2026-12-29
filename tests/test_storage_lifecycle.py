@@ -349,3 +349,66 @@ def test_locked_oldest_allows_next_eligible_eviction(tmp_path, monkeypatch):
         newest = cache.save({"input": 4})
         assert first.exists() and not second.exists() and third.exists() and newest.exists()
         assert sum(p.stat().st_size for p in root.iterdir()) + diagnostics.STATUS_RESERVE <= cap
+
+
+def test_locked_expired_does_not_strand_other_expired_inputs(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    cache = diagnostics.Cache(root, b"owner")
+    created = int(diagnostics.time.time()) - 100
+    paths = [cache.save({"input": n}, created=created + n) for n in range(3)]
+    oldest = paths[0]
+    iterdir, unlink = Path.iterdir, Path.unlink
+
+    def ordered(path):
+        return iter(paths) if path == root else iterdir(path)
+
+    def locked(path, *args, **kwargs):
+        if path == oldest:
+            raise PermissionError("synthetic sharing violation")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(Path, "iterdir", ordered)
+        blocked.setattr(Path, "unlink", locked)
+        blocked.setattr(diagnostics.time, "time", lambda: created + 86500)
+        with pytest.raises(OSError):
+            cache.cleanup()
+        assert oldest.exists() and not any(p.exists() for p in paths[1:])
+    monkeypatch.setattr(diagnostics.time, "time", lambda: created + 86500)
+    cache.cleanup()
+    assert not list(root.iterdir())
+
+
+def test_blocked_status_stage_does_not_exceed_reserve(tmp_path, monkeypatch):
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    recorder = diagnostics.Recorder(root, b"owner")
+    retained = recorder.cache.save({"profile": "synthetic"})
+    cap = retained.stat().st_size + diagnostics.STATUS_RESERVE
+    unlink, replace = diagnostics.os.unlink, diagnostics.os.replace
+
+    def locked_unlink(path, *args, **kwargs):
+        if diagnostics.os.path.basename(path) == "health.part":
+            raise PermissionError("synthetic sharing violation")
+        return unlink(path, *args, **kwargs)
+
+    def locked_replace(source, target, *args, **kwargs):
+        if diagnostics.os.path.basename(source) == "health.part":
+            raise PermissionError("synthetic sharing violation")
+        return replace(source, target, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(diagnostics, "TOTAL_LIMIT", cap)
+        blocked.setattr(diagnostics.os, "unlink", locked_unlink)
+        blocked.setattr(diagnostics.os, "replace", locked_replace)
+        for _ in range(20):
+            recorder.update("tracking")
+        total = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+        assert total <= cap
+    recorder.next_check = 0
+    recorder.update("stopped")
+    assert retained.exists() and not list(root.glob("*/health.part"))
+    assert json.loads(recorder.path.read_bytes())["state"] == "stopped"
