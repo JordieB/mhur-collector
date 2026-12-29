@@ -16,6 +16,29 @@ STEAM = str(next(parent.parent for parent in _IMAGE.parents if parent.name == "s
 SUFFIX = _IMAGE.relative_to(STEAM)
 DEFAULT_ADAPTER = "auto"
 ADAPTERS = {"wi-fi": 71, "ethernet": 6, "auto": None}
+WORK_MARKER = b"MHUR settings stage v1\n"
+
+
+def cleanup_work(home):
+    for path in home.iterdir():
+        if not re.fullmatch(r"settings-stage-[A-Za-z0-9_]{8}", path.name):
+            continue
+        outbox.ordinary(path, True)
+        marker = path / "owner.marker"
+        if not os.path.lexists(marker):
+            continue
+        require(outbox.ordinary(marker).st_size == len(WORK_MARKER), "unknown settings work")
+        require(marker.read_bytes() == WORK_MARKER, "unknown settings work")
+        children = list(path.iterdir())
+        require(
+            {p.name for p in children} <= {"owner.marker", "settings.part"}, "unknown settings work"
+        )
+        part = path / "settings.part"
+        if os.path.lexists(part):
+            require(outbox.ordinary(part).st_size <= 32768, "settings size")
+            part.unlink()
+        marker.unlink()
+        path.rmdir()
 
 
 def steam_base(value):
@@ -63,15 +86,18 @@ def configure(home, args):
             data["steam_base"] = args.steam_base
         if args.adapter:
             data["adapter"] = args.adapter
-        temp = tempfile.NamedTemporaryFile(dir=home, delete=False)
-        try:
-            with temp:
-                temp.write(json.dumps(data, ensure_ascii=False).encode())
-                temp.flush()
-                os.fsync(temp.fileno())
-            os.replace(temp.name, path)
-        finally:
-            Path(temp.name).unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(prefix="settings-stage-", dir=home) as work:
+            marker = Path(work) / "owner.marker"
+            with marker.open("xb") as stream:
+                stream.write(WORK_MARKER)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temp = Path(work) / "settings.part"
+            with temp.open("xb") as stream:
+                stream.write(json.dumps(data, ensure_ascii=False).encode())
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, path)
     print("Steam base:", data["steam_base"])
     print("Adapter:", {"wi-fi": "Wi-Fi", "ethernet": "Ethernet", "auto": "auto"}[data["adapter"]])
     return 0

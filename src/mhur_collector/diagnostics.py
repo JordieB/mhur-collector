@@ -8,6 +8,7 @@ from mhur_collector import watchlog
 import os
 import re
 import sqlite3
+import tempfile
 import time
 import uuid
 
@@ -248,18 +249,18 @@ class Recorder:
         ordinary(self.cache.root, True)
         if os.path.lexists(self.path):
             validate_status(self.path)
-        temp = self.cache.temp
         try:
-            self.refresh(temp, state)
+            self.refresh(state)
         except OSError:
             self.next_check = 0
             watchlog.show("Could not refresh diagnostic status.", "WARNING")
 
-    def refresh(self, temp, state):
-        info = None
-        output = temp.open("xb")
-        try:
-            with output:
+    def refresh(self, state):
+        with tempfile.TemporaryDirectory(
+            prefix=self.cache.work_prefix, dir=self.cache.root
+        ) as work:
+            temp = self.cache.root / os.path.basename(work) / "health.part"
+            with temp.open("xb") as output:
                 info = os.fstat(output.fileno())
                 output.write(
                     encoded(
@@ -269,10 +270,6 @@ class Recorder:
             require(os.path.samestat(info, ordinary(temp)), "changed status")
             validate_status(temp)
             temp.replace(self.path)
-        finally:
-            # An interrupted publication must leave room for the final stopped status.
-            if info and os.path.lexists(temp) and os.path.samestat(info, ordinary(temp)):
-                temp.unlink()
 
     def frame(self, scope, ns):
         self.stats["frames"] += 1
