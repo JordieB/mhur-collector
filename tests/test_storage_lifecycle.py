@@ -16,7 +16,12 @@ def test_oldest_evicted_for_total_budget(tmp_path, monkeypatch):
     first = cache.save({"item": 1})
     now[0] += 1
     second = cache.save({"item": 2})
-    monkeypatch.setattr(diagnostics, "TOTAL_LIMIT", first.stat().st_size + second.stat().st_size)
+    monkeypatch.setattr(
+        diagnostics,
+        "TOTAL_LIMIT",
+        first.stat().st_size + second.stat().st_size + 1536,
+        raising=False,
+    )
     now[0] += 1
     third = cache.save({"item": 3})
     assert not first.exists() and second.exists() and third.exists()
@@ -45,7 +50,7 @@ def test_orphaned_disposable_directory_recovered_without_foreign_deletion(tmp_pa
     root = tmp_path / "cache"
     root.mkdir(mode=0o700)
     cache = diagnostics.Cache(root, b"owner")
-    orphan = root / (cache.work_prefix + "orphan")
+    orphan = root / ("health-" + cache.tag("0", b"health") + "-abcdefgh")
     orphan.mkdir(mode=0o700)
     (orphan / "health.part").write_bytes(b"partial")
     cache.cleanup()
@@ -56,3 +61,85 @@ def test_orphaned_disposable_directory_recovered_without_foreign_deletion(tmp_pa
     with pytest.raises(ValueError):
         cache.cleanup()
     assert (foreign / "health.part").read_bytes() == b"private"
+
+
+def test_lookalike_status_work_survives(tmp_path):
+    root = tmp_path / "cache"
+    root.mkdir(mode=0o700)
+    cache = diagnostics.Cache(root, b"owner")
+    lookalike = root / (cache.work_prefix + "backup")
+    lookalike.mkdir(mode=0o700)
+    (lookalike / "health.part").write_bytes(b"private")
+    with pytest.raises(ValueError):
+        cache.cleanup()
+    assert (lookalike / "health.part").read_bytes() == b"private"
+
+
+def test_idle_start_expires_cache_without_diagnostics(tmp_path, monkeypatch):
+    from mhur_collector import mhur, player, watch
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    retained = next(root.glob("*-*.json"))
+    now = [int(retained.name.split("-")[0]) + 86399]
+    monkeypatch.setattr(diagnostics.time, "time", lambda: now[0])
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "snapshot", lambda _: (_ for _ in ()).throw(ValueError("idle")))
+
+    def wait(_):
+        now[0] += 20
+        if now[0] > int(retained.name.split("-")[0]) + 86450:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(player.time, "sleep", wait)
+    assert mhur.main(["start", "--profile", "p"]) == 0
+    assert not retained.exists()
+
+
+def test_reparse_selection_rechecks_expiry_after_sweep(tmp_path, monkeypatch):
+    from mhur_collector import recheck
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    path = next(root.glob("*-*.json"))
+    stamp = int(path.name.split("-")[0])
+    calls = iter((stamp + 86399, stamp + 86400))
+    monkeypatch.setattr(diagnostics.time, "time", lambda: next(calls))
+    owner = (tmp_path / "mhur-history" / "queue.id").read_bytes()
+    assert list(recheck.selected(root, owner, "p")) == []
+    assert not path.exists()
+
+
+def test_clear_never_deletes_unauthenticated_expired_lookalike(tmp_path):
+    from mhur_collector import recheck
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    owner = (tmp_path / "mhur-history" / "queue.id").read_bytes()
+    foreign = root / ("1-" + "0" * 64 + ".json")
+    foreign.write_bytes(b"private")
+    with pytest.raises(ValueError):
+        recheck.clear(root, owner, "p")
+    assert foreign.read_bytes() == b"private"
+
+
+def test_settings_stage_orphan_is_disposable(tmp_path):
+    from mhur_collector import mhur
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    orphan = home / "settings-stage-abcdefgh"
+    orphan.mkdir(mode=0o700)
+    (orphan / "owner.marker").write_bytes(b"MHUR settings stage v1\n")
+    (orphan / "settings.part").write_bytes(b"partial")
+    assert mhur.main(["settings"]) == 0
+    assert not orphan.exists()
+    foreign = home / "settings-stage-backup"
+    foreign.mkdir(mode=0o700)
+    (foreign / "settings.part").write_bytes(b"private")
+    assert mhur.main(["settings"]) == 0
+    assert (foreign / "settings.part").read_bytes() == b"private"
