@@ -143,3 +143,68 @@ def test_settings_stage_orphan_is_disposable(tmp_path):
     (foreign / "settings.part").write_bytes(b"private")
     assert mhur.main(["settings"]) == 0
     assert (foreign / "settings.part").read_bytes() == b"private"
+
+
+@pytest.mark.parametrize("failure_call", [1, 2])
+def test_plain_start_retries_failed_cleanup_while_idle(tmp_path, monkeypatch, failure_call):
+    from mhur_collector import mhur, player, watch
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    retained = next(root.glob("*-*.json"))
+    stamp = int(retained.name.split("-")[0])
+    now = [stamp + 86399]
+    monkeypatch.setattr(diagnostics.time, "time", lambda: now[0])
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    original = diagnostics.Cache.cleanup
+    calls = [0]
+
+    def flaky(cache, *args, **kwargs):
+        calls[0] += 1
+        if calls[0] == failure_call:
+            raise OSError("private fault")
+        return original(cache, *args, **kwargs)
+
+    monkeypatch.setattr(diagnostics.Cache, "cleanup", flaky)
+    monkeypatch.setattr(mhur, "doctor", lambda: True)
+    monkeypatch.setattr(watch, "snapshot", lambda _: (_ for _ in ()).throw(ValueError("idle")))
+
+    def wait(_):
+        now[0] += 20
+        if now[0] > stamp + 86500:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(player.time, "sleep", wait)
+    assert mhur.main(["start", "--profile", "p"]) == 0
+    assert calls[0] > failure_call and not retained.exists()
+
+
+def test_clear_recovers_owned_status_work(tmp_path):
+    from mhur_collector import mhur
+    from test_recheck import observe
+
+    observe(tmp_path)
+    root = tmp_path / "mhur-diagnostics"
+    owner = (tmp_path / "mhur-history" / "queue.id").read_bytes()
+    cache = diagnostics.Cache(root, owner)
+    orphan = root / (cache.work_prefix + "abcdefgh")
+    orphan.mkdir(mode=0o700)
+    (orphan / "health.part").write_bytes(b"partial")
+    assert mhur.main(["clear-cache", "--profile", "p"]) == 0
+    assert not orphan.exists()
+
+
+def test_empty_clear_recovers_settings_stage_under_lock(tmp_path):
+    from mhur_collector import mhur
+
+    home = tmp_path / "mhur-history"
+    home.mkdir(mode=0o700)
+    (home / "writer.lock").touch()
+    orphan = home / "settings-stage-abcdefgh"
+    orphan.mkdir(mode=0o700)
+    (orphan / "owner.marker").write_bytes(b"MHUR settings stage v1\n")
+    (orphan / "settings.part").write_bytes(b"partial")
+    assert mhur.main(["clear-cache"]) == 0
+    assert not orphan.exists()
+    assert not (tmp_path / "mhur-diagnostics").exists()
